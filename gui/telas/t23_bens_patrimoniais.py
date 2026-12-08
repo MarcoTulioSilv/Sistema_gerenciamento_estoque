@@ -1,7 +1,8 @@
 """
 gui.telas.t23_bens_patrimoniais.py
 Tela T-23 — Listagem de bens patrimoniais, filtros e seleção (MOD-07).
-Padrão de scroll infinito de t10_posicao_estoque.py (CTkScrollableFrame).
+Padrão de scroll infinito de t10_posicao_estoque.py; tabela com colunas
+proporcionais (TabelaScroll.definir_colunas) — cabe em 1280×720 sem rolagem lateral.
 """
 import logging
 import os
@@ -21,7 +22,12 @@ from Modulo_07_patrimonio import (
 logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    COR_PETROLEO, COR_PETROLEO_M, COR_PETROLEO_L, COR_CINZA_E, COR_CINZA_B, COR_BRANCO, COR_VERM,
+    COR_PETROLEO, COR_PETROLEO_M, COR_PETROLEO_L, COR_PETROLEO_T, COR_PETROLEO_BORDA,
+    COR_CINZA_E, COR_CINZA_B, COR_BRANCO, COR_NEUTRO_BG,
+    COR_TEXTO, COR_TEXTO_FORTE, COR_TEXTO_SEC, COR_TEXTO_AUX,
+    COR_VERDE_BG, COR_VERDE_T, COR_AMBER_BG, COR_AMBER_T, COR_VERM_BG, COR_VERM,
+    FONTE_TITULO, FONTE_SECAO, FONTE_CORPO, FONTE_ROTULO, FONTE_AUX,
+    ALTURA_TOPBAR, ALTURA_CONTROLE, ALTURA_BOTAO_LINHA, fonte,
 )
 
 _SITUACAO_LABEL = {
@@ -30,20 +36,25 @@ _SITUACAO_LABEL = {
     "baixado": "Baixado",
 }
 _SITUACAO_COR = {
-    "Ativo":        ("#EAF3DE", "#27500A"),
-    "Em apuração":  ("#FAEEDA", "#854F0B"),
-    "Baixado":      ("#FCEBEB", "#A32D2D"),
+    "Ativo":        (COR_VERDE_BG, COR_VERDE_T),
+    "Em apuração":  (COR_AMBER_BG, COR_AMBER_T),
+    "Baixado":      (COR_VERM_BG, COR_VERM),
 }
 
+# (título, largura mínima, peso) — larguras na escala 1,0. As colunas com
+# peso dividem a sobra e quebram o texto (TabelaScroll.definir_colunas);
+# a soma das mínimas cabe em 1280×720 sem rolagem lateral.
+_COL_CHECK = (36, 0)
 _COLUNAS = [
-    ("Tombo",              50),
-    ("Descrição",          200),
-    ("Marca / modelo",     200),
-    ("Localização",        300),
-    ("Situação",           100),
-    ("Etiqueta",            100),
-    ("Última manutenção",  60),
+    ("Tombo",           96, 0),
+    ("Descrição",      136, 3),
+    ("Marca / modelo", 100, 2),
+    ("Localização",    136, 3),
+    ("Situação",       108, 0),
+    ("Etiqueta",        92, 0),
+    ("Manutenção",     112, 0),
 ]
+_COL_ACAO = (80, 0)
 
 _FILTRO_SITUACAO = {
     "Ativos": ("ativo", True),
@@ -82,109 +93,95 @@ class TelaBensPatrimoniais(ctk.CTkFrame):
     # ── Construção ────────────────────────────────────────────────────────────
 
     def _construir(self):
-        self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=44, corner_radius=0)
+        self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=ALTURA_TOPBAR, corner_radius=0)
         self._topbar.pack(fill="x")
         self._topbar.pack_propagate(False)
         ctk.CTkLabel(self._topbar, text="Bens patrimoniais",
-                     font=ctk.CTkFont(size=13, weight="bold"),
-                     text_color=COR_PETROLEO).pack(side="left", padx=16, pady=10)
-        ctk.CTkButton(self._topbar, text="+ Cadastrar bem", width=140, height=28,
-                      fg_color=COR_PETROLEO_M, hover_color=COR_PETROLEO,
-                      font=ctk.CTkFont(size=11),
-                      command=lambda: self._on_navigate("novo_bem")).pack(side="right", padx=16, pady=8)
+                     font=fonte(FONTE_TITULO, negrito=True),
+                     text_color=COR_PETROLEO).pack(side="left", padx=16)
+        ctk.CTkButton(self._topbar, text="+ Cadastrar bem", height=ALTURA_CONTROLE,
+                      fg_color=COR_PETROLEO_M, hover_color=COR_PETROLEO, text_color=COR_BRANCO,
+                      font=fonte(FONTE_CORPO, negrito=True),
+                      command=lambda: self._on_navigate("novo_bem")).pack(side="right", padx=16)
 
-        # Filtros
+        # Filtros — rótulo em cima, controle embaixo; as colunas dividem a
+        # largura por peso, então nenhum filtro some em telas estreitas.
         filt = ctk.CTkFrame(self, fg_color="transparent")
-        filt.pack(fill="x", padx=16, pady=(10))
+        filt.pack(fill="x", padx=16, pady=(12, 10))
+        pesos = [(0, 3, 170), (1, 3, 160), (2, 2, 110), (3, 2, 120), (4, 2, 110)]
+        for col, peso, minimo in pesos:
+            filt.grid_columnconfigure(col, weight=peso, minsize=minimo, uniform=None)
 
-       
+        def rotulo(col, texto):
+            ctk.CTkLabel(filt, text=texto, text_color=COR_TEXTO_SEC, anchor="w",
+                         font=fonte(FONTE_ROTULO, negrito=True)
+                         ).grid(row=0, column=col, sticky="w", padx=(0, 8), pady=(0, 2))
+
+        def combo(col, valores):
+            opt = ctk.CTkOptionMenu(
+                filt, values=valores, width=60, height=ALTURA_CONTROLE, corner_radius=6,
+                fg_color=COR_BRANCO, button_color=COR_PETROLEO_M, button_hover_color=COR_PETROLEO,
+                text_color=COR_TEXTO_FORTE, font=fonte(FONTE_CORPO),
+                dropdown_font=fonte(FONTE_CORPO), dynamic_resizing=False,
+                command=lambda _: self._filtrar())
+            opt.grid(row=1, column=col, sticky="ew", padx=(0, 8))
+            return opt
+
+        rotulo(0, "Buscar")
         self._entry_busca = ctk.CTkEntry(
-            filt, placeholder_text="Tombo ou descrição",
-            height=32, width=240, corner_radius=6)
-        self._entry_busca.pack(side="left")
+            filt, placeholder_text="Tombo ou descrição", width=60,
+            height=ALTURA_CONTROLE, corner_radius=6, font=fonte(FONTE_CORPO))
+        self._entry_busca.grid(row=1, column=0, sticky="ew", padx=(0, 8))
         self._entry_busca.bind("<KeyRelease>", self._agendar_filtro)
 
-        self._place_localizacao = ctk.CTkLabel(filt, text="Localização:  ", text_color="#161614",)
-        self._place_localizacao.pack(side="left", padx=(12, 0))
-        self._opt_localizacao = ctk.CTkOptionMenu(
-            filt, values=["Todas as localizações"],
-            width=190, height=32, corner_radius=6,
-            fg_color=COR_BRANCO, button_color=COR_PETROLEO_M, text_color="#161614",
-            command=lambda _: self._filtrar())
-        self._opt_localizacao.pack(side="left", padx=8)
+        rotulo(1, "Localização")
+        self._opt_localizacao = combo(1, ["Todas as localizações"])
+        rotulo(2, "Situação")
+        self._opt_situacao = combo(2, list(_FILTRO_SITUACAO.keys()))
+        rotulo(3, "Manutenção")
+        self._opt_manutencao = combo(3, _FILTRO_MANUTENCAO)
+        rotulo(4, "Etiqueta")
+        self._opt_etiqueta = combo(4, _FILTRO_ETIQUETA)
 
-        self._place_situacao = ctk.CTkLabel(filt, text="Situação:  ", text_color="#161614")
-        self._place_situacao.pack(side="left", padx=(12, 0))
-        self._opt_situacao = ctk.CTkOptionMenu( 
-            filt, values=list(_FILTRO_SITUACAO.keys()),
-            width=150, height=32, corner_radius=6, anchor="center",
-            fg_color=COR_BRANCO, button_color=COR_PETROLEO_M, text_color="#161614",
-            command=lambda _: self._filtrar())
-        self._opt_situacao.pack(side="left", padx=(0, 8))
-    
-        self._place_manutencao = ctk.CTkLabel(filt, text="Manutenção:  ", text_color="#161614")
-        self._place_manutencao.pack(side="left", padx=(12, 0))
-        self._opt_manutencao = ctk.CTkOptionMenu(
-            filt, values=_FILTRO_MANUTENCAO,
-            width=170, height=32, corner_radius=6, anchor="center",
-            fg_color=COR_BRANCO, button_color=COR_PETROLEO_M, text_color="#161614",
-            command=lambda _: self._filtrar())
-        self._opt_manutencao.pack(side="left", padx=(0, 8))
-
-        self._place_etiqueta = ctk.CTkLabel(filt, text="Etiqueta:  ", text_color="#161614")
-        self._place_etiqueta.pack(side="left", padx=(12, 0))
-        self._opt_etiqueta = ctk.CTkOptionMenu(
-            filt, values=_FILTRO_ETIQUETA,
-            width=150, height=32, corner_radius=6, anchor="center",
-            fg_color=COR_BRANCO, button_color=COR_PETROLEO_M, text_color="#161614",
-            command=lambda _: self._filtrar())
-        self._opt_etiqueta.pack(side="left", padx=(0, 8))
-
-        ctk.CTkButton(filt, text="limpar", width=70, height=32,
-                      fg_color=COR_BRANCO, text_color="#161614",
+        ctk.CTkButton(filt, text="Limpar", width=80, height=ALTURA_CONTROLE,
+                      fg_color=COR_BRANCO, text_color=COR_TEXTO_FORTE,
                       border_width=1, border_color=COR_CINZA_B,
-                      hover_color=COR_CINZA_E,
-                      command=self._limpar_filtros).pack(side="left")
+                      hover_color=COR_CINZA_E, font=fonte(FONTE_CORPO),
+                      command=self._limpar_filtros).grid(row=1, column=5, sticky="e")
 
         self._banner = FeedbackBanner(self)
         self._banner.pack(fill="x", padx=16)
 
         # Barra de seleção (some quando não há seleção)
         self._barra_selecao = ctk.CTkFrame(self, fg_color=COR_PETROLEO_L, corner_radius=6)
-        self._lbl_selecao = ctk.CTkLabel(self._barra_selecao, text="", text_color="#14504C",
-                                         font=ctk.CTkFont(size=11, weight="bold"))
-        self._lbl_selecao.pack(side="left", padx=12, pady=(8))
+        self._barra_selecao.grid_columnconfigure(0, weight=1)
+        self._lbl_selecao = ctk.CTkLabel(self._barra_selecao, text="", text_color=COR_PETROLEO_T,
+                                         font=fonte(FONTE_CORPO, negrito=True), anchor="w")
+        self._lbl_selecao.grid(row=0, column=0, sticky="ew", padx=12, pady=8)
         self._opt_modelo = ctk.CTkOptionMenu(
             self._barra_selecao, values=["Padrão (100×50mm)", "Compacta (50×30mm)"],
-            width=170, height=26, corner_radius=6, anchor="center",
-            fg_color=COR_BRANCO, button_color=COR_PETROLEO_M, text_color="#161614",
-            font=ctk.CTkFont(size=10))
+            height=ALTURA_BOTAO_LINHA, corner_radius=6,
+            fg_color=COR_BRANCO, button_color=COR_PETROLEO_M, button_hover_color=COR_PETROLEO,
+            text_color=COR_TEXTO_FORTE, font=fonte(FONTE_CORPO), dropdown_font=fonte(FONTE_CORPO))
         self._opt_modelo.set("Padrão (100×50mm)")
-        self._opt_modelo.pack(side="left", padx=(0, 10))
-        ctk.CTkButton(self._barra_selecao, text="Imprimir na térmica", width=150,
-                      height=26, fg_color=COR_BRANCO, text_color=COR_PETROLEO_M,
-                      border_width=1, border_color="#B9DCD8", font=ctk.CTkFont(size=10),
-                      command=self._imprimir_termica).pack(side="left", padx=(0, 6))
-        ctk.CTkButton(self._barra_selecao, text="Arquivo individual", width=140,
-                      height=26, fg_color=COR_BRANCO, text_color=COR_PETROLEO_M,
-                      border_width=1, border_color="#B9DCD8", font=ctk.CTkFont(size=10),
-                      command=lambda: self._gerar_arquivo(SaidaEtiqueta.arquivo_unitario)
-                      ).pack(side="left", padx=(0, 6))
-        ctk.CTkButton(self._barra_selecao, text="Folha A4", width=100,
-                      height=26, fg_color=COR_BRANCO, text_color=COR_PETROLEO_M,
-                      border_width=1, border_color="#B9DCD8", font=ctk.CTkFont(size=10),
-                      command=lambda: self._gerar_arquivo(SaidaEtiqueta.arquivo_folha)
-                      ).pack(side="left", padx=(0, 6))
+        self._opt_modelo.grid(row=0, column=1, padx=(0, 10), pady=8)
+
+        acoes = [
+            ("Imprimir na térmica", self._imprimir_termica),
+            ("Arquivo individual", lambda: self._gerar_arquivo(SaidaEtiqueta.arquivo_unitario)),
+            ("Folha A4", lambda: self._gerar_arquivo(SaidaEtiqueta.arquivo_folha)),
+        ]
         if self._pode_visualizar_layout:
-            ctk.CTkButton(self._barra_selecao, text="Visualizar layout (TI)", width=150,
-                          height=26, fg_color=COR_BRANCO, text_color=COR_PETROLEO_M,
-                          border_width=1, border_color="#B9DCD8", font=ctk.CTkFont(size=10),
-                          command=self._visualizar_layout).pack(side="left", padx=(0, 6))
-        ctk.CTkButton(self._barra_selecao, text="Limpar seleção", width=110, height=26,
-                      fg_color=COR_BRANCO, text_color="#161614",
-                      border_width=1, border_color=COR_CINZA_B,
-                      font=ctk.CTkFont(size=10),
-                      command=self._limpar_selecao).pack(side="left", padx=(0, 12))
+            acoes.append(("Prévia do layout (TI)", self._visualizar_layout))
+        for i, (texto, comando) in enumerate(acoes, start=2):
+            ctk.CTkButton(self._barra_selecao, text=texto, width=0, height=ALTURA_BOTAO_LINHA,
+                          fg_color=COR_BRANCO, text_color=COR_PETROLEO_T, hover_color=COR_CINZA_E,
+                          border_width=1, border_color=COR_PETROLEO_BORDA, font=fonte(FONTE_CORPO),
+                          command=comando).grid(row=0, column=i, padx=(0, 6), pady=8)
+        ctk.CTkButton(self._barra_selecao, text="Limpar seleção", width=0, height=ALTURA_BOTAO_LINHA,
+                      fg_color=COR_BRANCO, text_color=COR_TEXTO_FORTE, hover_color=COR_CINZA_E,
+                      border_width=1, border_color=COR_CINZA_B, font=fonte(FONTE_CORPO),
+                      command=self._limpar_selecao).grid(row=0, column=len(acoes) + 2, padx=(0, 12), pady=8)
 
         # Tabela: cabeçalho (row 0) e linhas de dados (row 1+) compartilham a
         # MESMA grade (self._tabela.grade) — garante alinhamento de coluna
@@ -192,32 +189,31 @@ class TelaBensPatrimoniais(ctk.CTkFrame):
         # gui/componentes/tabela_scroll.py).
         self._tabela = TabelaScroll(self, fg_color_grade=COR_BRANCO,
                                     border_width=1, border_color=COR_CINZA_B, corner_radius=0)
-        self._tabela.pack(fill="both", expand=True, padx=16, pady=(10, 0))
+        self._tabela.pack(fill="both", expand=True, padx=16, pady=(0, 0))
+        self._tabela.definir_colunas(
+            [_COL_CHECK] + [(m, p) for _, m, p in _COLUNAS] + [_COL_ACAO], padx=0)
 
         grade = self._tabela.grade
-        grade.grid_columnconfigure(0, minsize=36)
-        for col, (txt, largura) in enumerate(_COLUNAS, start=1):
-            grade.grid_columnconfigure(col, minsize=largura)
-        grade.grid_columnconfigure(len(_COLUNAS) + 1, minsize=80)
-        grade.grid_columnconfigure(2, weight=1)  # Descrição — absorve o espaço sobrando
-
-        self._chk_todos = ctk.CTkCheckBox(grade, text="", width=18, onvalue=True, offvalue=False,
+        self._chk_todos = ctk.CTkCheckBox(grade, text="", width=28, height=28,
+                                          checkbox_width=20, checkbox_height=20,
+                                          onvalue=True, offvalue=False,
                                           command=self._alternar_selecao_pagina)
-        self._chk_todos.grid(row=0, column=0, padx=10, pady=8, sticky="w")
+        self._chk_todos.grid(row=0, column=0, padx=(8, 0), pady=8, sticky="w")
 
-        for col, (txt, largura) in enumerate(_COLUNAS, start=1):
-            ancora = "w" if col == 1 else "center"
-            ctk.CTkLabel(grade, text=txt.upper(), text_color="#888780",
-                         font=ctk.CTkFont(size=12, weight="bold"),
-                         anchor=ancora
-                         ).grid(row=0, column=col, padx=8, pady=8)
-        ctk.CTkLabel(grade, text="AÇÃO", text_color="#888780",
-                     font=ctk.CTkFont(size=12, weight="bold"),
-                     ).grid(row=0, column=len(_COLUNAS) + 1, padx=8, pady=8)
+        for col, (txt, _, _) in enumerate(_COLUNAS, start=1):
+            ancora = "center" if col >= 5 else "w"
+            ctk.CTkLabel(grade, text=txt.upper(), text_color=COR_TEXTO_AUX,
+                         font=fonte(FONTE_ROTULO, negrito=True), padx=8,
+                         anchor=ancora, justify="left",
+                         wraplength=self._tabela.largura_texto(col),
+                         ).grid(row=0, column=col, pady=8, sticky="ew")
+        ctk.CTkLabel(grade, text="AÇÃO", text_color=COR_TEXTO_AUX,
+                     font=fonte(FONTE_ROTULO, negrito=True),
+                     ).grid(row=0, column=len(_COLUNAS) + 1, pady=8)
 
         self._lbl_rodape = ctk.CTkLabel(
-            self, text="", text_color="#888780", font=ctk.CTkFont(size=10))
-        self._lbl_rodape.pack(anchor="w", padx=18, pady=(0, 8))
+            self, text="", text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX))
+        self._lbl_rodape.pack(anchor="w", padx=18, pady=(4, 8))
 
     # ── Dados ─────────────────────────────────────────────────────────────────
 
@@ -347,7 +343,7 @@ class TelaBensPatrimoniais(ctk.CTkFrame):
     def _atualizar_barra_selecao(self):
         n = len(self._selecionados)
         if n > 0:
-            self._lbl_selecao.configure(text=f"{n} bem(ns) selecionado(s)")
+            self._lbl_selecao.configure(text=f"{n} selecionado(s)")
             if not self._barra_selecao.winfo_ismapped():
                 self._barra_selecao.pack(fill="x", padx=16, pady=(0, 10), after=self._banner)
         else:
@@ -362,22 +358,26 @@ class TelaBensPatrimoniais(ctk.CTkFrame):
         grade = self._tabela.grade
 
         if not bens and indice_inicial == 0:
-            ctk.CTkLabel(grade, text="Nenhum bem encontrado.",
-                        text_color=COR_VERM,
-                        font=ctk.CTkFont(size=30, weight="bold")
-                        ).grid(row=1, column=0, columnspan=len(_COLUNAS) + 2, pady=24)
+            ctk.CTkLabel(grade, text="Nenhum bem encontrado com esses filtros.",
+                         text_color=COR_TEXTO_AUX, font=fonte(FONTE_SECAO, negrito=True),
+                         ).grid(row=1, column=0, columnspan=len(_COLUNAS) + 2, pady=24)
             self._lbl_rodape.configure(text="")
             return
 
+        # Linha zebrada contínua: cada célula pinta o fundo e não há padx
+        # entre colunas (o recuo do texto é interno ao rótulo).
         for offset, (bem, ultima_manutencao) in enumerate(bens):
             i = indice_inicial + offset
             row_idx = i + 1  # row 0 é o cabeçalho, na mesma grade
             bg = COR_BRANCO if i % 2 == 0 else COR_CINZA_E
 
+            celula_chk = ctk.CTkFrame(grade, fg_color=bg, corner_radius=0)
+            celula_chk.grid(row=row_idx, column=0, sticky="nsew")
             var = ctk.BooleanVar(value=bem.id in self._selecionados)
-            ctk.CTkCheckBox(grade, text="", width=18, variable=var, bg_color="transparent",
+            ctk.CTkCheckBox(celula_chk, text="", width=28, height=28,
+                            checkbox_width=20, checkbox_height=20, variable=var,
                             command=lambda b=bem.id, v=var: self._alternar_bem(b, v.get())
-                            ).grid(row=row_idx, column=0, padx=10, pady=4, sticky="n")
+                            ).pack(padx=(8, 0), pady=4, anchor="w")
 
             situacao_label = _SITUACAO_LABEL.get(bem.situacao.value, bem.situacao.value)
             valores = [
@@ -387,47 +387,50 @@ class TelaBensPatrimoniais(ctk.CTkFrame):
                 bem.localizacao.nome_completo if bem.localizacao else "—",
             ]
             for col, val in enumerate(valores, start=1):
-                cor = COR_PETROLEO if col == 1 else "#3d3d3a"
-                fonte = ctk.CTkFont(size=13, weight="bold", family="Consolas") if col == 1 else ctk.CTkFont(size=15)
-                ctk.CTkLabel(grade, text=val, text_color=cor, font=fonte,
-                             fg_color=bg, anchor="w", corner_radius=5,
-                             ).grid(row=row_idx, column=col, padx=8, pady=6, sticky="nsew")
-
-            fg_s, tc_s = _SITUACAO_COR.get(situacao_label, ("#F1EFE8", "#5F5E5A"))
-            wrap_situacao = ctk.CTkFrame(grade, fg_color="transparent", corner_radius=0)
-            wrap_situacao.grid(row=row_idx, column=5, padx=8, pady=6, sticky="nsew")
-            ctk.CTkLabel(wrap_situacao, text=situacao_label, fg_color=fg_s, text_color=tc_s,
-                         font=ctk.CTkFont(size=11, weight="bold"),
-                         corner_radius=6, padx=6, pady=2).pack()
+                tombo = col == 1
+                ctk.CTkLabel(grade, text=val,
+                             text_color=COR_PETROLEO if tombo else COR_TEXTO,
+                             font=fonte(FONTE_CORPO, negrito=tombo, mono=tombo),
+                             fg_color="transparent", bg_color=bg, anchor="w", justify="left",
+                             padx=8, height=ALTURA_CONTROLE,
+                             wraplength=self._tabela.largura_texto(col),
+                             ).grid(row=row_idx, column=col, sticky="nsew")
 
             if bem.etiqueta_impressa_em:
-                txt_etiqueta, cor_etiqueta = "Impressa", ("#F1EFE8", "#5F5E5A")
+                etiqueta = ("Impressa", COR_NEUTRO_BG, COR_TEXTO_SEC)
             else:
-                txt_etiqueta, cor_etiqueta = "Nunca", ("#FAEEDA", "#854F0B")
-            wrap_etiqueta = ctk.CTkFrame(grade, fg_color="transparent", corner_radius=0)
-            wrap_etiqueta.grid(row=row_idx, column=6, padx=8, pady=6, sticky="nsew")
-            ctk.CTkLabel(wrap_etiqueta, text=txt_etiqueta, fg_color=cor_etiqueta[0], text_color=cor_etiqueta[1],
-                         font=ctk.CTkFont(size=11, weight="bold"),
-                         corner_radius=6, padx=6, pady=2).pack()
+                etiqueta = ("Nunca", COR_AMBER_BG, COR_AMBER_T)
+            for col, (texto, fundo, cor) in (
+                    (5, (situacao_label, *_SITUACAO_COR.get(situacao_label, (COR_NEUTRO_BG, COR_TEXTO_SEC)))),
+                    (6, etiqueta)):
+                celula = ctk.CTkFrame(grade, fg_color=bg, corner_radius=0)
+                celula.grid(row=row_idx, column=col, sticky="nsew")
+                ctk.CTkLabel(celula, text=texto, fg_color=fundo, text_color=cor,
+                             font=fonte(FONTE_ROTULO, negrito=True),
+                             corner_radius=6, padx=8, height=24).pack(expand=True)
 
             if ultima_manutencao:
-                txt_manut, cor_manut = ultima_manutencao.strftime("%d/%m/%Y"), "#3d3d3a"
+                txt_manut, cor_manut = ultima_manutencao.strftime("%d/%m/%Y"), COR_TEXTO
             else:
-                txt_manut, cor_manut = "Nunca", "#854F0B"
-            ctk.CTkLabel(grade, text=txt_manut, text_color=cor_manut, fg_color="transparent",
-                         font=ctk.CTkFont(size=11), anchor="center"
-                         ).grid(row=row_idx, column=7, padx=8, pady=6)
+                txt_manut, cor_manut = "Nunca", COR_AMBER_T
+            ctk.CTkLabel(grade, text=txt_manut, text_color=cor_manut,
+                         fg_color="transparent", bg_color=bg, font=fonte(FONTE_CORPO), anchor="center",
+                         ).grid(row=row_idx, column=7, sticky="nsew")
 
+            celula_acao = ctk.CTkFrame(grade, fg_color=bg, corner_radius=0)
+            celula_acao.grid(row=row_idx, column=len(_COLUNAS) + 1, sticky="nsew")
             ctk.CTkButton(
-                grade, text="Abrir", width=64, height=26,
-                fg_color=COR_BRANCO, text_color=COR_PETROLEO_M,
+                celula_acao, text="Abrir", width=64, height=ALTURA_BOTAO_LINHA,
+                fg_color=COR_BRANCO, text_color=COR_PETROLEO_T,
                 border_width=1, border_color=COR_CINZA_B,
-                hover_color=COR_CINZA_E, font=ctk.CTkFont(size=11),
+                hover_color=COR_PETROLEO_L, font=fonte(FONTE_CORPO),
                 command=lambda b=bem.id: self._on_navigate("movimentar_bem", extra=b)
-            ).grid(row=row_idx, column=len(_COLUNAS) + 1, padx=6, pady=4)
+            ).pack(expand=True, pady=4)
 
+        # Conta pelo que acabou de ser desenhado: _pagina_atual só avança
+        # DEPOIS desta chamada (o rodapé mostrava "0 de N" na primeira página).
         total = len(self._lista_filtrada_atual)
-        mostrados = min(self._pagina_atual * self._itens_por_pagina, total)
+        mostrados = min(indice_inicial + len(bens), total)
         self._lbl_rodape.configure(
             text=f"{mostrados} de {total} bem(ns)" +
                  (f" · {len(self._selecionados)} selecionado(s)" if self._selecionados else ""))

@@ -9,7 +9,9 @@ antigo "Todos").
 """
 import customtkinter as ctk
 
-from gui.componentes.tema import COR_CINZA_E, COR_CINZA_B, COR_BRANCO
+from gui.componentes.tema import (
+    COR_BRANCO, COR_CINZA_B, COR_CINZA_E, COR_TEXTO,
+)
 
 
 class FiltroMultiSelect(ctk.CTkFrame):
@@ -26,7 +28,7 @@ class FiltroMultiSelect(ctk.CTkFrame):
 
         self._btn = ctk.CTkButton(
             self, text=f"{label} Todos ▾", width=largura, height=32, corner_radius=6,
-            fg_color=COR_CINZA_E, text_color="#3d3d3a", hover_color=COR_CINZA_B,
+            fg_color=COR_CINZA_E, text_color=COR_TEXTO, hover_color=COR_CINZA_B,
             anchor="w", command=self._alternar_painel,
         )
         self._btn.pack()

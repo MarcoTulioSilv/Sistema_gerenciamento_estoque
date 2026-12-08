@@ -17,7 +17,11 @@ from Modulo_07_patrimonio import PatrimonioService, PatrimonioError
 logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    COR_PETROLEO_M, COR_CINZA_E, COR_CINZA_B, COR_BRANCO,
+    COR_PETROLEO,
+    ALTURA_CONTROLE,
+    FONTE_TITULO,
+    ALTURA_TOPBAR, COR_BRANCO, COR_CINZA_B, COR_CINZA_E, COR_PETROLEO_M, COR_TEXTO,
+    COR_TEXTO_AUX, COR_TEXTO_FORTE, FONTE_AUX, FONTE_CORPO, FONTE_ROTULO, fonte,
 )
 
 _TIPOS_FILTRO = [
@@ -78,17 +82,17 @@ class TelaLogPatrimonio(ctk.CTkFrame):
     # ── Construção ────────────────────────────────────────────────────────────
 
     def _construir(self):
-        self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=44, corner_radius=0)
+        self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=ALTURA_TOPBAR, corner_radius=0)
         self._topbar.pack(fill="x")
         self._topbar.pack_propagate(False)
         ctk.CTkLabel(self._topbar, text="Log de Patrimônio",
-                     font=ctk.CTkFont(size=13, weight="bold"),
-                     text_color=COR_PETROLEO_M).pack(side="left", padx=16, pady=10)
-        ctk.CTkButton(self._topbar, text="Atualizar", width=90, height=28,
-                      fg_color=COR_BRANCO, text_color="#3d3d3a",
+                     font=fonte(FONTE_TITULO, negrito=True),
+                     text_color=COR_PETROLEO).pack(side="left", padx=16)
+        ctk.CTkButton(self._topbar, text="Atualizar", width=90, height=ALTURA_CONTROLE,
+                      fg_color=COR_BRANCO, text_color=COR_TEXTO,
                       border_width=1, border_color=COR_CINZA_B,
-                      hover_color=COR_CINZA_E, font=ctk.CTkFont(size=11),
-                      command=self._carregar).pack(side="right", padx=16, pady=8)
+                      hover_color=COR_CINZA_E, font=fonte(FONTE_CORPO),
+                      command=self._carregar).pack(side="right", padx=16)
 
         self._banner = FeedbackBanner(self)
         self._banner.pack(fill="x", padx=16)
@@ -97,13 +101,13 @@ class TelaLogPatrimonio(ctk.CTkFrame):
         filt = ctk.CTkFrame(self, fg_color="transparent")
         filt.pack(fill="x", padx=16, pady=(8, 0))
 
-        ctk.CTkLabel(filt, text="De:", font=ctk.CTkFont(size=12)).pack(side="left")
+        ctk.CTkLabel(filt, text="De:", font=fonte(FONTE_CORPO)).pack(side="left")
         self._entry_ini = ctk.CTkEntry(filt, width=100, height=30, corner_radius=6,
                                         placeholder_text="DD/MM/AAAA")
         self._entry_ini.insert(0, (date.today() - timedelta(days=7)).strftime("%d/%m/%Y"))
         self._entry_ini.pack(side="left", padx=(4, 12))
 
-        ctk.CTkLabel(filt, text="Até:", font=ctk.CTkFont(size=12)).pack(side="left")
+        ctk.CTkLabel(filt, text="Até:", font=fonte(FONTE_CORPO)).pack(side="left")
         self._entry_fim = ctk.CTkEntry(filt, width=100, height=30, corner_radius=6,
                                         placeholder_text="DD/MM/AAAA")
         self._entry_fim.insert(0, date.today().strftime("%d/%m/%Y"))
@@ -111,7 +115,7 @@ class TelaLogPatrimonio(ctk.CTkFrame):
 
         self._opt_tipo = ctk.CTkOptionMenu(
             filt, values=_TIPOS_FILTRO, width=200, height=30, corner_radius=6,
-            fg_color=COR_BRANCO, button_color=COR_PETROLEO_M, text_color="#3d3d3a",
+            fg_color=COR_BRANCO, button_color=COR_PETROLEO_M, text_color=COR_TEXTO,
             command=lambda _v: self._filtrar(),
         )
         self._opt_tipo.set("Todos os eventos")
@@ -123,8 +127,8 @@ class TelaLogPatrimonio(ctk.CTkFrame):
         self._entry_busca.bind("<KeyRelease>", lambda e: self._filtrar())
 
         ctk.CTkButton(filt, text="Filtrar", width=80, height=30,
-                      fg_color=COR_PETROLEO_M, hover_color="#1a5276",
-                      font=ctk.CTkFont(size=11),
+                      fg_color=COR_PETROLEO_M, text_color=COR_BRANCO, hover_color="#1a5276",
+                      font=fonte(FONTE_CORPO),
                       command=self._carregar).pack(side="left")
 
         # Cabeçalho
@@ -134,12 +138,12 @@ class TelaLogPatrimonio(ctk.CTkFrame):
         hdr.grid_columnconfigure(3, weight=1)  # Descrição é a coluna que expande
 
         for col, (txt, larg) in enumerate(_COLUNAS):
-            ctk.CTkLabel(hdr, text=txt.upper(), text_color="#888780",
-                         font=ctk.CTkFont(size=10, weight="bold"),
+            ctk.CTkLabel(hdr, text=txt.upper(), text_color=COR_TEXTO_AUX,
+                         font=fonte(FONTE_ROTULO, negrito=True),
                          width=larg, anchor="w").grid(
                 row=0, column=col, padx=4, pady=5, sticky="w")
-        ctk.CTkLabel(hdr, text="DESCRIÇÃO", text_color="#888780",
-                     font=ctk.CTkFont(size=10, weight="bold"),
+        ctk.CTkLabel(hdr, text="DESCRIÇÃO", text_color=COR_TEXTO_AUX,
+                     font=fonte(FONTE_ROTULO, negrito=True),
                      anchor="w").grid(row=0, column=3, padx=4, pady=5, sticky="w")
 
         self._scroll = ctk.CTkScrollableFrame(self, fg_color=COR_CINZA_E,
@@ -148,7 +152,7 @@ class TelaLogPatrimonio(ctk.CTkFrame):
 
         # Rodapé
         self._lbl_rodape = ctk.CTkLabel(
-            self, text="", text_color="#888780", font=ctk.CTkFont(size=10))
+            self, text="", text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX))
         self._lbl_rodape.pack(anchor="w", padx=16, pady=(0, 8))
 
     # ── Dados ─────────────────────────────────────────────────────────────────
@@ -264,14 +268,14 @@ class TelaLogPatrimonio(ctk.CTkFrame):
 
         if not linhas and self._pagina_atual == 0:
             ctk.CTkLabel(self._scroll, text="Nenhum registro encontrado.",
-                         text_color="#000000").pack(pady=24)
+                         text_color=COR_TEXTO_FORTE).pack(pady=24)
             self._lbl_rodape.configure(text="")
             return
 
         col_widths = [c[1] for c in _COLUNAS]
 
         if not hasattr(self, "_font_linha"):
-            self._font_linha = ctk.CTkFont(size=11)
+            self._font_linha = fonte(FONTE_AUX)
 
         for i, d in enumerate(linhas):
             bg = COR_BRANCO if i % 2 == 0 else COR_CINZA_E
@@ -282,11 +286,11 @@ class TelaLogPatrimonio(ctk.CTkFrame):
             data_formatada = formatar(d["data_hora"], "%d/%m/%Y %H:%M:%S")
             valores = [data_formatada, d["usuario"], d["evento"]]
             for col, (val, larg) in enumerate(zip(valores, col_widths)):
-                ctk.CTkLabel(row, text=val, text_color="#3d3d3a",
+                ctk.CTkLabel(row, text=val, text_color=COR_TEXTO,
                              font=self._font_linha, width=larg,
                              anchor="w").grid(row=0, column=col, padx=4, pady=5, sticky="w")
 
-            ctk.CTkLabel(row, text=d["descricao"], text_color="#3d3d3a",
+            ctk.CTkLabel(row, text=d["descricao"], text_color=COR_TEXTO,
                          font=self._font_linha, anchor="w", justify="left").grid(
                 row=0, column=3, padx=4, pady=5, sticky="w")
 

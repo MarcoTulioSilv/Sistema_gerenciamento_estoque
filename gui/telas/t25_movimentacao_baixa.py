@@ -22,14 +22,18 @@ from gui.telas.t29_historico_manutencao import PainelHistoricoManutencao
 logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    COR_PETROLEO, COR_PETROLEO_M, COR_PETROLEO_L, COR_CINZA_E, COR_CINZA_B, COR_BRANCO, COR_VERM,
+    FONTE_TITULO,
+    ALTURA_TOPBAR, COR_AMBER_BG, COR_AMBER_T, COR_BRANCO, COR_CINZA_B, COR_CINZA_E,
+    COR_NEUTRO_BG, COR_PETROLEO, COR_PETROLEO_L, COR_PETROLEO_M, COR_TEXTO, COR_TEXTO_AUX,
+    COR_TEXTO_SEC, COR_VERDE_BG, COR_VERDE_T, COR_VERM, COR_VERM_BG, COR_VERM_BORDA_SUAVE,
+    COR_VERM_H, FONTE_AUX, FONTE_CORPO, FONTE_ROTULO, FONTE_SECAO, fonte,
 )
 
 _SITUACAO_LABEL = {"ativo": "Ativo", "em_apuracao": "Em apuração", "baixado": "Baixado"}
 _SITUACAO_COR = {
-    "Ativo": ("#EAF3DE", "#27500A"),
-    "Em apuração": ("#FAEEDA", "#854F0B"),
-    "Baixado": ("#FCEBEB", "#A32D2D"),
+    "Ativo": (COR_VERDE_BG, COR_VERDE_T),
+    "Em apuração": (COR_AMBER_BG, COR_AMBER_T),
+    "Baixado": (COR_VERM_BG, COR_VERM),
 }
 _MOTIVOS_BAIXA = {
     "Descarte": "descarte", "Doação": "doacao", "Venda": "venda",
@@ -64,15 +68,15 @@ class TelaMovimentacaoBaixa(ctk.CTkFrame):
     # ── Construção ────────────────────────────────────────────────────────────
 
     def _construir(self):
-        self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=44, corner_radius=0)
+        self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=ALTURA_TOPBAR, corner_radius=0)
         self._topbar.pack(fill="x")
         self._topbar.pack_propagate(False)
         self._lbl_titulo = ctk.CTkLabel(self._topbar, text="Movimentar bem",
-                                        font=ctk.CTkFont(size=13, weight="bold"),
+                                        font=fonte(FONTE_TITULO, negrito=True),
                                         text_color=COR_PETROLEO)
         self._lbl_titulo.pack(side="left", padx=16)
         ctk.CTkLabel(self._topbar, text="Patrimônio › Bens › Movimentar",
-                     font=ctk.CTkFont(size=11), text_color="#888780").pack(side="left", padx=4)
+                     font=fonte(FONTE_AUX), text_color=COR_TEXTO_AUX).pack(side="left", padx=4)
 
         self._banner = FeedbackBanner(self)
         self._banner.pack(fill="x", padx=16)
@@ -102,7 +106,7 @@ class TelaMovimentacaoBaixa(ctk.CTkFrame):
 
         self._lbl_baixado = ctk.CTkLabel(
             esquerda, text="Bem baixado — operações de transferência, baixa e edição indisponíveis (RN-12).",
-            text_color=COR_VERM, font=ctk.CTkFont(size=12), wraplength=420, justify="left")
+            text_color=COR_VERM, font=fonte(FONTE_CORPO), wraplength=420, justify="left")
 
         # ── Coluna direita: resumo + histórico ──────────────────────────────────
         direita = ctk.CTkFrame(corpo, fg_color="transparent")
@@ -117,7 +121,7 @@ class TelaMovimentacaoBaixa(ctk.CTkFrame):
                                  border_width=1, border_color=COR_CINZA_B)
         hist_card.pack(fill="both", expand=True)
         ctk.CTkLabel(hist_card, text="HISTÓRICO · SOMENTE LEITURA", text_color=COR_PETROLEO,
-                     font=ctk.CTkFont(size=11, weight="bold")).pack(anchor="w", padx=14, pady=(12, 4))
+                     font=fonte(FONTE_ROTULO, negrito=True)).pack(anchor="w", padx=14, pady=(12, 4))
         ctk.CTkFrame(hist_card, fg_color=COR_CINZA_B, height=1).pack(fill="x", padx=14, pady=(0, 6))
         self._historico_scroll = ctk.CTkScrollableFrame(hist_card, fg_color="transparent")
         self._historico_scroll.pack(fill="both", expand=True, padx=8, pady=(0, 10))
@@ -140,52 +144,52 @@ class TelaMovimentacaoBaixa(ctk.CTkFrame):
         grid.pack(fill="x", padx=16, pady=(16, 8))
         grid.grid_columnconfigure((0, 1), weight=1)
 
-        ctk.CTkLabel(grid, text="Localização atual", text_color="#5F5E5A",
-                     font=ctk.CTkFont(size=11, weight="bold"), anchor="w").grid(row=0, column=0, sticky="w")
-        self._lbl_localizacao_atual = ctk.CTkLabel(grid, text="—", text_color="#3d3d3a",
-                                                    font=ctk.CTkFont(size=12), anchor="w")
+        ctk.CTkLabel(grid, text="Localização atual", text_color=COR_TEXTO_SEC,
+                     font=fonte(FONTE_ROTULO, negrito=True), anchor="w").grid(row=0, column=0, sticky="w")
+        self._lbl_localizacao_atual = ctk.CTkLabel(grid, text="—", text_color=COR_TEXTO,
+                                                    font=fonte(FONTE_CORPO), anchor="w")
         self._lbl_localizacao_atual.grid(row=1, column=0, sticky="w", pady=(4, 0))
 
-        ctk.CTkLabel(grid, text="Nova localização*", text_color="#5F5E5A",
-                     font=ctk.CTkFont(size=11, weight="bold"), anchor="w").grid(row=0, column=1, sticky="w")
+        ctk.CTkLabel(grid, text="Nova localização*", text_color=COR_TEXTO_SEC,
+                     font=fonte(FONTE_ROTULO, negrito=True), anchor="w").grid(row=0, column=1, sticky="w")
         self._opt_destino = ctk.CTkOptionMenu(grid, values=["Carregando..."], width=200, height=32,
-                                              fg_color=COR_CINZA_E, button_color=COR_PETROLEO_M, text_color="#3d3d3a")
+                                              fg_color=COR_CINZA_E, button_color=COR_PETROLEO_M, text_color=COR_TEXTO)
         self._opt_destino.grid(row=1, column=1, sticky="ew", pady=(4, 0))
 
-        ctk.CTkLabel(card, text="Motivo*", text_color="#5F5E5A",
-                     font=ctk.CTkFont(size=11, weight="bold"), anchor="w").pack(anchor="w", padx=16, pady=(10, 3))
-        self._txt_motivo_transf = ctk.CTkTextbox(card, height=50, corner_radius=6, fg_color=COR_CINZA_E, text_color="#3d3d3a")
+        ctk.CTkLabel(card, text="Motivo*", text_color=COR_TEXTO_SEC,
+                     font=fonte(FONTE_ROTULO, negrito=True), anchor="w").pack(anchor="w", padx=16, pady=(10, 3))
+        self._txt_motivo_transf = ctk.CTkTextbox(card, height=50, corner_radius=6, fg_color=COR_CINZA_E, text_color=COR_TEXTO)
         self._txt_motivo_transf.pack(fill="x", padx=16)
         ctk.CTkLabel(card, text="Fica no histórico permanente do bem e não pode ser editado depois.",
-                     text_color="#ABA9A2", font=ctk.CTkFont(size=10), anchor="w").pack(anchor="w", padx=16, pady=(2, 12))
+                     text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX), anchor="w").pack(anchor="w", padx=16, pady=(2, 12))
 
         rodape = ctk.CTkFrame(card, fg_color="transparent")
         rodape.pack(fill="x", padx=16, pady=(0, 16))
         ctk.CTkButton(rodape, text="Confirmar transferência", width=200, height=34,
-                      fg_color=COR_PETROLEO_M, hover_color=COR_PETROLEO,
+                      fg_color=COR_PETROLEO_M, text_color=COR_BRANCO, hover_color=COR_PETROLEO,
                       command=self._confirmar_transferencia).pack(side="right")
         return card
 
     def _construir_form_baixar(self, master) -> ctk.CTkFrame:
         card = ctk.CTkFrame(master, fg_color=COR_BRANCO, corner_radius=8,
-                            border_width=1, border_color="#EDC9C9")
+                            border_width=1, border_color=COR_VERM_BORDA_SUAVE)
 
-        alerta = ctk.CTkFrame(card, fg_color="#FCEBEB", corner_radius=6)
+        alerta = ctk.CTkFrame(card, fg_color=COR_VERM_BG, corner_radius=6)
         alerta.pack(fill="x", padx=16, pady=(16, 10))
         ctk.CTkLabel(alerta, text="A baixa é irreversível pela interface. O bem sai do escopo de "
                                   "inventários futuros e permanece consultável apenas para auditoria.",
-                     text_color="#7E2222", font=ctk.CTkFont(size=11), wraplength=380,
+                     text_color=COR_VERM_H, font=fonte(FONTE_AUX), wraplength=380,
                      justify="left").pack(padx=10, pady=8, anchor="w")
 
         grid = ctk.CTkFrame(card, fg_color="transparent")
         grid.pack(fill="x", padx=16, pady=(0, 8))
         grid.grid_columnconfigure((0, 1, 2), weight=1, minsize=120)
 
-        ctk.CTkLabel(grid, text="Motivo*", text_color="#5F5E5A",
-                     font=ctk.CTkFont(size=11, weight="bold"), anchor="w").grid(row=0, column=0, sticky="nw", pady=(0,3))
+        ctk.CTkLabel(grid, text="Motivo*", text_color=COR_TEXTO_SEC,
+                     font=fonte(FONTE_ROTULO, negrito=True), anchor="w").grid(row=0, column=0, sticky="nw", pady=(0,3))
         self._opt_motivo_baixa = ctk.CTkOptionMenu(grid, values=list(_MOTIVOS_BAIXA.keys()),
                                                     width=140, height=32, fg_color=COR_CINZA_E,
-                                                    button_color=COR_PETROLEO_M,text_color="#3d3d3a")
+                                                    button_color=COR_PETROLEO_M,text_color=COR_TEXTO)
         self._opt_motivo_baixa.grid(row=0, column=0, sticky="sw", pady=(4, 0), padx=(0,8))
 
         self._campo_data_baixa = Campo(grid, "Data da baixa", largura=60, placeholder="dd/mm/aaaa")
@@ -207,23 +211,23 @@ class TelaMovimentacaoBaixa(ctk.CTkFrame):
 
         anexo_frame = ctk.CTkFrame(card, fg_color=COR_CINZA_E, corner_radius=6)
         anexo_frame.pack(fill="x", padx=16, pady=(12, 8))
-        ctk.CTkLabel(anexo_frame, text="Anexo em PDF*", text_color="#5F5E5A",
-                     font=ctk.CTkFont(size=11, weight="bold"), anchor="w").pack(anchor="w", padx=10, pady=(8, 4))
+        ctk.CTkLabel(anexo_frame, text="Anexo em PDF*", text_color=COR_TEXTO_SEC,
+                     font=fonte(FONTE_ROTULO, negrito=True), anchor="w").pack(anchor="w", padx=10, pady=(8, 4))
         linha_anexo = ctk.CTkFrame(anexo_frame, fg_color="transparent")
         linha_anexo.pack(fill="x", padx=10, pady=(0, 10))
         ctk.CTkButton(linha_anexo, text="Selecionar arquivo…", width=140, height=28,
-                      fg_color=COR_BRANCO, text_color="#3d3d3a",
+                      fg_color=COR_BRANCO, text_color=COR_TEXTO,
                       border_width=1, border_color=COR_CINZA_B, hover_color=COR_CINZA_E,
-                      font=ctk.CTkFont(size=11), command=self._selecionar_anexo_pdf).pack(side="left")
+                      font=fonte(FONTE_CORPO), command=self._selecionar_anexo_pdf).pack(side="left")
         self._lbl_anexo = ctk.CTkLabel(linha_anexo, text="Nenhum arquivo selecionado.",
-                                       text_color="#888780", font=ctk.CTkFont(size=11))
+                                       text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX))
         self._lbl_anexo.pack(side="left", padx=10)
 
         rodape = ctk.CTkFrame(card, fg_color="transparent")
         rodape.pack(fill="x", padx=16, pady=(8, 16))
         ctk.CTkButton(rodape, text="Registrar baixa", width=160, height=34,
                       fg_color=COR_BRANCO, text_color=COR_VERM,
-                      border_width=1, border_color="#E9C9C9", hover_color="#FCEBEB",
+                      border_width=1, border_color=COR_VERM_BORDA_SUAVE, hover_color=COR_VERM_BG,
                       command=self._confirmar_baixa).pack(side="right")
         return card
 
@@ -247,17 +251,17 @@ class TelaMovimentacaoBaixa(ctk.CTkFrame):
         self._campo_nf = Campo(card, "Nota fiscal", largura=200)
         self._campo_nf.pack(fill="x", padx=16, pady=(0, 8))
 
-        ctk.CTkLabel(card, text="Observação", text_color="#5F5E5A",
-                     font=ctk.CTkFont(size=11, weight="bold"), anchor="w").pack(anchor="w", padx=16, pady=(2, 3))
+        ctk.CTkLabel(card, text="Observação", text_color=COR_TEXTO_SEC,
+                     font=fonte(FONTE_ROTULO, negrito=True), anchor="w").pack(anchor="w", padx=16, pady=(2, 3))
         self._txt_observacao = ctk.CTkTextbox(card, height=60, corner_radius=6, fg_color=COR_CINZA_E)
         self._txt_observacao.pack(fill="x", padx=16, pady=(0, 6))
         ctk.CTkLabel(card, text="Mudança de lotação é feita na aba Transferir — edição não move o bem.",
-                     text_color="#ABA9A2", font=ctk.CTkFont(size=10), anchor="w").pack(anchor="w", padx=16, pady=(0, 12))
+                     text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX), anchor="w").pack(anchor="w", padx=16, pady=(0, 12))
 
         rodape = ctk.CTkFrame(card, fg_color="transparent")
         rodape.pack(fill="x", padx=16, pady=(0, 16))
         ctk.CTkButton(rodape, text="Salvar alterações", width=160, height=34,
-                      fg_color=COR_PETROLEO_M, hover_color=COR_PETROLEO,
+                      fg_color=COR_PETROLEO_M, text_color=COR_BRANCO, hover_color=COR_PETROLEO,
                       command=self._confirmar_edicao).pack(side="right")
         return card
 
@@ -265,14 +269,14 @@ class TelaMovimentacaoBaixa(ctk.CTkFrame):
         topo = ctk.CTkFrame(master, fg_color="transparent")
         topo.pack(fill="x", padx=16, pady=(14, 4))
         self._lbl_tombo_resumo = ctk.CTkLabel(topo, text="—", text_color=COR_PETROLEO,
-                                              font=ctk.CTkFont(size=16, weight="bold", family="Consolas"))
+                                              font=fonte(FONTE_SECAO, negrito=True, mono=True))
         self._lbl_tombo_resumo.pack(side="left")
         self._lbl_situacao_resumo = ctk.CTkLabel(topo, text="", corner_radius=6, padx=8, pady=2,
-                                                 font=ctk.CTkFont(size=10, weight="bold"))
+                                                 font=fonte(FONTE_ROTULO, negrito=True))
         self._lbl_situacao_resumo.pack(side="left", padx=8)
 
-        self._lbl_desc_resumo = ctk.CTkLabel(master, text="", text_color="#3d3d3a",
-                                             font=ctk.CTkFont(size=13, weight="bold"), anchor="w")
+        self._lbl_desc_resumo = ctk.CTkLabel(master, text="", text_color=COR_TEXTO,
+                                             font=fonte(FONTE_CORPO, negrito=True), anchor="w")
         self._lbl_desc_resumo.pack(fill="x", padx=16, pady=(0, 10))
 
         self._linhas_resumo_frame = ctk.CTkFrame(master, fg_color="transparent")
@@ -281,7 +285,7 @@ class TelaMovimentacaoBaixa(ctk.CTkFrame):
         ctk.CTkButton(master, text="Histórico de manutenção", height=28,
                       fg_color=COR_BRANCO, text_color=COR_PETROLEO_M,
                       border_width=1, border_color=COR_CINZA_B,
-                      hover_color=COR_CINZA_E, font=ctk.CTkFont(size=11),
+                      hover_color=COR_CINZA_E, font=fonte(FONTE_CORPO),
                       command=self._abrir_historico_manutencao).pack(fill="x", padx=16, pady=(0, 14))
 
     def _mostrar_aba(self, nome: str):
@@ -292,7 +296,7 @@ class TelaMovimentacaoBaixa(ctk.CTkFrame):
             ativo = aba == nome
             btn.configure(fg_color=COR_BRANCO if ativo else COR_CINZA_B,
                           text_color=COR_PETROLEO, border_color=COR_CINZA_B if ativo else COR_CINZA_E,
-                          font=ctk.CTkFont(size=12, weight="bold" if ativo else "normal"))
+                          font=fonte(FONTE_CORPO, negrito=ativo))
 
         for frame in (self._frame_transferir, self._frame_baixar, self._frame_editar):
             if frame:
@@ -358,7 +362,7 @@ class TelaMovimentacaoBaixa(ctk.CTkFrame):
         bem = self._bem
         self._lbl_tombo_resumo.configure(text=bem.tombo)
         situacao_label = _SITUACAO_LABEL.get(bem.situacao.value, bem.situacao.value)
-        fg, tc = _SITUACAO_COR.get(situacao_label, ("#F1EFE8", "#5F5E5A"))
+        fg, tc = _SITUACAO_COR.get(situacao_label, (COR_NEUTRO_BG, COR_TEXTO_SEC))
         self._lbl_situacao_resumo.configure(text=situacao_label, fg_color=fg, text_color=tc)
         self._lbl_desc_resumo.configure(text=bem.descricao)
 
@@ -379,10 +383,10 @@ class TelaMovimentacaoBaixa(ctk.CTkFrame):
             linha.pack(fill="x", pady=3)
             if i > 0:
                 ctk.CTkFrame(self._linhas_resumo_frame, fg_color=COR_CINZA_E, height=1).pack(fill="x")
-            ctk.CTkLabel(linha, text=k, text_color="#888780", font=ctk.CTkFont(size=11),
-                         width=110, anchor="w").pack(side="left")
-            ctk.CTkLabel(linha, text=v, text_color="#3d3d3a", font=ctk.CTkFont(size=11),
-                         anchor="w").pack(side="left")
+            ctk.CTkLabel(linha, text=k, text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX),
+                         width=140, anchor="w").pack(side="left")
+            ctk.CTkLabel(linha, text=v, text_color=COR_TEXTO, font=fonte(FONTE_CORPO),
+                         anchor="w", justify="left", wraplength=240).pack(side="left", fill="x", expand=True)
 
     def _preencher_historico(self):
         for w in self._historico_scroll.winfo_children():
@@ -396,7 +400,7 @@ class TelaMovimentacaoBaixa(ctk.CTkFrame):
 
         if not historico:
             ctk.CTkLabel(self._historico_scroll, text="Sem movimentações registradas.",
-                        text_color="#888780", font=ctk.CTkFont(size=11)).pack(pady=12)
+                        text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX)).pack(pady=12)
             return
 
         for mov in reversed(historico):
@@ -404,8 +408,8 @@ class TelaMovimentacaoBaixa(ctk.CTkFrame):
             item.pack(fill="x", pady=4, padx=6)
 
             tipo_label = _TIPO_MOV_LABEL.get(mov.tipo.value, mov.tipo.value)
-            ctk.CTkLabel(item, text=tipo_label, text_color="#3d3d3a",
-                         font=ctk.CTkFont(size=12, weight="bold"), anchor="w").pack(fill="x")
+            ctk.CTkLabel(item, text=tipo_label, text_color=COR_TEXTO,
+                         font=fonte(FONTE_ROTULO, negrito=True), anchor="w").pack(fill="x")
 
             partes = []
             if mov.localizacao_origem and mov.localizacao_destino:
@@ -418,8 +422,8 @@ class TelaMovimentacaoBaixa(ctk.CTkFrame):
             if mov.motivo:
                 partes.append(mov.motivo)
 
-            ctk.CTkLabel(item, text="\n".join(partes), text_color="#888780",
-                         font=ctk.CTkFont(size=10), anchor="w", justify="left").pack(fill="x")
+            ctk.CTkLabel(item, text="\n".join(partes), text_color=COR_TEXTO_AUX,
+                         font=fonte(FONTE_AUX), anchor="w", justify="left").pack(fill="x")
             ctk.CTkFrame(self._historico_scroll, fg_color=COR_CINZA_E, height=1).pack(fill="x", padx=6, pady=(4, 0))
 
     # ── Ações ─────────────────────────────────────────────────────────────────
@@ -455,7 +459,7 @@ class TelaMovimentacaoBaixa(ctk.CTkFrame):
             with open(caminho, "rb") as f:
                 self._anexo_bytes = f.read()
             self._anexo_nome = os.path.basename(caminho)
-            self._lbl_anexo.configure(text=self._anexo_nome, text_color="#3d3d3a")
+            self._lbl_anexo.configure(text=self._anexo_nome, text_color=COR_TEXTO)
         except OSError as exc:
             self._banner.erro(f"Erro ao ler arquivo: {exc}")
 
@@ -515,21 +519,21 @@ class TelaMovimentacaoBaixa(ctk.CTkFrame):
         for k, v in linhas:
             linha = ctk.CTkFrame(card, fg_color="transparent")
             linha.pack(fill="x", padx=16, pady=3)
-            ctk.CTkLabel(linha, text=k, text_color="#888780", font=ctk.CTkFont(size=11),
+            ctk.CTkLabel(linha, text=k, text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX),
                          width=120, anchor="w").pack(side="left")
-            ctk.CTkLabel(linha, text=v, text_color="#3d3d3a", font=ctk.CTkFont(size=11),
+            ctk.CTkLabel(linha, text=v, text_color=COR_TEXTO, font=fonte(FONTE_AUX),
                          anchor="w").pack(side="left")
 
         botoes_doc = ctk.CTkFrame(card, fg_color="transparent")
         botoes_doc.pack(fill="x", padx=16, pady=(8, 16))
         ctk.CTkButton(botoes_doc, text="Visualizar documento", height=30,
-                      fg_color=COR_PETROLEO_M, hover_color=COR_PETROLEO,
-                      font=ctk.CTkFont(size=11),
+                      fg_color=COR_PETROLEO_M, text_color=COR_BRANCO, hover_color=COR_PETROLEO,
+                      font=fonte(FONTE_CORPO),
                       command=self._visualizar_documento_pdf).pack(side="left", fill="x", expand=True, padx=(0, 6))
         ctk.CTkButton(botoes_doc, text="Baixar (PDF)", height=30,
                       fg_color=COR_BRANCO, text_color=COR_PETROLEO_M,
                       border_width=1, border_color=COR_CINZA_B, hover_color=COR_CINZA_E,
-                      font=ctk.CTkFont(size=11),
+                      font=fonte(FONTE_CORPO),
                       command=self._baixar_documento_pdf).pack(side="left", fill="x", expand=True, padx=(6, 0))
 
         self._card_baixa_info = card

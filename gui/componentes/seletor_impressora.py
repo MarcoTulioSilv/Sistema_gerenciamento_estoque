@@ -11,7 +11,11 @@ from gui.componentes.form_widgets import FeedbackBanner
 
 logger = logging.getLogger(__name__)
 
-from gui.componentes.tema import COR_PETROLEO, COR_PETROLEO_M, COR_CINZA_E, COR_CINZA_B, COR_BRANCO
+from gui.componentes.tema import (
+    ALTURA_OPCAO,
+    COR_BRANCO, COR_CINZA_B, COR_CINZA_E, COR_PETROLEO, COR_PETROLEO_M, COR_TEXTO,
+    COR_TEXTO_AUX, FONTE_AUX, FONTE_CORPO, FONTE_SECAO, fonte,
+)
 
 
 class SeletorImpressora(ctk.CTkFrame):
@@ -34,10 +38,10 @@ class SeletorImpressora(ctk.CTkFrame):
         self._carregar()
 
     def _construir(self):
-        ctk.CTkLabel(self, text="Selecionar impressora", font=ctk.CTkFont(size=14, weight="bold"),
+        ctk.CTkLabel(self, text="Selecionar impressora", font=fonte(FONTE_SECAO, negrito=True),
                      text_color=COR_PETROLEO).pack(anchor="w", padx=20, pady=(16, 4))
         ctk.CTkLabel(self, text="Impressão a cabo — escolha a impressora conectada a esta estação.",
-                     text_color="#888780", font=ctk.CTkFont(size=11), wraplength=320,
+                     text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX), wraplength=320,
                      justify="left").pack(anchor="w", padx=20, pady=(0, 8))
 
         self._banner = FeedbackBanner(self)
@@ -49,11 +53,11 @@ class SeletorImpressora(ctk.CTkFrame):
         row_btns = ctk.CTkFrame(self, fg_color="transparent")
         row_btns.pack(anchor="e", padx=20, pady=(0, 16))
         ctk.CTkButton(row_btns, text="Cancelar", width=90, height=32,
-                      fg_color=COR_BRANCO, text_color="#3d3d3a",
+                      fg_color=COR_BRANCO, text_color=COR_TEXTO,
                       border_width=1, border_color=COR_CINZA_B, hover_color=COR_CINZA_E,
                       command=self._on_cancelar).pack(side="left", padx=(0, 8))
         self._btn_confirmar = ctk.CTkButton(row_btns, text="Imprimir", width=110, height=32,
-                                            fg_color=COR_PETROLEO_M, hover_color=COR_PETROLEO,
+                                            fg_color=COR_PETROLEO_M, text_color=COR_BRANCO, hover_color=COR_PETROLEO,
                                             state="disabled", command=self._confirmar)
         self._btn_confirmar.pack(side="left")
 
@@ -67,13 +71,13 @@ class SeletorImpressora(ctk.CTkFrame):
 
         if not impressoras:
             ctk.CTkLabel(self._lista_scroll, text="Nenhuma impressora instalada nesta estação.",
-                        text_color="#888780", font=ctk.CTkFont(size=11)).pack(pady=16)
+                        text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX)).pack(pady=16)
             return
 
         for nome in impressoras:
             ctk.CTkRadioButton(self._lista_scroll, text=nome, variable=self._var_impressora,
-                               value=nome, font=ctk.CTkFont(size=12),
-                               command=self._ao_selecionar).pack(anchor="w", padx=10, pady=6)
+                               value=nome, font=fonte(FONTE_CORPO),
+                               command=self._ao_selecionar, height=ALTURA_OPCAO).pack(anchor="w", padx=10, pady=6)
 
     def _ao_selecionar(self):
         self._btn_confirmar.configure(state="normal")

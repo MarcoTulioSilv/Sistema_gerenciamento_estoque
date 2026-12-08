@@ -14,7 +14,9 @@ from Modulo_07_patrimonio import PatrimonioService, DadosManutencao, PatrimonioE
 logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    COR_PETROLEO, COR_PETROLEO_M, COR_CINZA_E, COR_CINZA_B, COR_BRANCO,
+    FONTE_CORPO,
+    COR_BRANCO, COR_CINZA_B, COR_CINZA_E, COR_PETROLEO, COR_PETROLEO_M, COR_TEXTO,
+    COR_TEXTO_AUX, COR_TEXTO_SEC, FONTE_AUX, FONTE_ROTULO, FONTE_SECAO, fonte,
 )
 
 
@@ -36,16 +38,16 @@ class PainelHistoricoManutencao(ctk.CTkFrame):
     def _construir(self):
         topo = ctk.CTkFrame(self, fg_color="transparent")
         topo.pack(fill="x", padx=20, pady=(16, 0))
-        ctk.CTkLabel(topo, text="Histórico de manutenção", font=ctk.CTkFont(size=14, weight="bold"),
+        ctk.CTkLabel(topo, text="Histórico de manutenção", font=fonte(FONTE_SECAO, negrito=True),
                      text_color=COR_PETROLEO).pack(side="left")
         ctk.CTkButton(topo, text="Fechar", width=70, height=26,
-                      fg_color=COR_BRANCO, text_color="#3d3d3a",
+                      fg_color=COR_BRANCO, text_color=COR_TEXTO,
                       border_width=1, border_color=COR_CINZA_B,
-                      hover_color=COR_CINZA_E, font=ctk.CTkFont(size=11),
+                      hover_color=COR_CINZA_E, font=fonte(FONTE_CORPO),
                       command=self._on_fechar).pack(side="right")
 
         ctk.CTkLabel(self, text=f"{self._bem.tombo} — {self._bem.descricao}",
-                     text_color="#888780", font=ctk.CTkFont(size=11), anchor="w"
+                     text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX), anchor="w"
                      ).pack(fill="x", padx=20, pady=(0, 8))
 
         self._banner = FeedbackBanner(self)
@@ -55,24 +57,24 @@ class PainelHistoricoManutencao(ctk.CTkFrame):
         form = ctk.CTkFrame(self, fg_color=COR_CINZA_E, corner_radius=8)
         form.pack(fill="x", padx=20, pady=(4, 10))
         ctk.CTkLabel(form, text="Registrar nova manutenção", text_color=COR_PETROLEO,
-                     font=ctk.CTkFont(size=11, weight="bold")).pack(anchor="w", padx=12, pady=(10, 4))
+                     font=fonte(FONTE_ROTULO, negrito=True)).pack(anchor="w", padx=12, pady=(10, 4))
 
         self._campo_data = Campo(form, "Data", largura=140)
         self._campo_data.pack(anchor="w", padx=12)
         self._campo_data.set(datetime.now().strftime("%d/%m/%Y"))
 
-        ctk.CTkLabel(form, text="Descrição*", text_color="#5F5E5A",
-                     font=ctk.CTkFont(size=11, weight="bold"), anchor="w").pack(anchor="w", padx=12, pady=(8, 3))
+        ctk.CTkLabel(form, text="Descrição*", text_color=COR_TEXTO_SEC,
+                     font=fonte(FONTE_ROTULO, negrito=True), anchor="w").pack(anchor="w", padx=12, pady=(8, 3))
         self._txt_descricao = ctk.CTkTextbox(form, height=50, corner_radius=6, fg_color=COR_BRANCO)
         self._txt_descricao.pack(fill="x", padx=12)
 
         ctk.CTkButton(form, text="Registrar", width=120, height=30,
-                      fg_color=COR_PETROLEO_M, hover_color=COR_PETROLEO,
+                      fg_color=COR_PETROLEO_M, text_color=COR_BRANCO, hover_color=COR_PETROLEO,
                       command=self._registrar).pack(anchor="e", padx=12, pady=10)
 
         # ── Lista cronológica ────────────────────────────────────────────────────
         ctk.CTkLabel(self, text="HISTÓRICO", text_color=COR_PETROLEO,
-                     font=ctk.CTkFont(size=11, weight="bold")).pack(anchor="w", padx=20, pady=(0, 4))
+                     font=fonte(FONTE_ROTULO, negrito=True)).pack(anchor="w", padx=20, pady=(0, 4))
         self._lista_scroll = ctk.CTkScrollableFrame(self, fg_color="transparent")
         self._lista_scroll.pack(fill="both", expand=True, padx=12, pady=(0, 16))
 
@@ -89,21 +91,21 @@ class PainelHistoricoManutencao(ctk.CTkFrame):
 
         if not historico:
             ctk.CTkLabel(self._lista_scroll, text="Nenhuma manutenção registrada.",
-                        text_color="#888780", font=ctk.CTkFont(size=11)).pack(pady=12)
+                        text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX)).pack(pady=12)
             return
 
         for m in reversed(historico):
             item = ctk.CTkFrame(self._lista_scroll, fg_color=COR_CINZA_E, corner_radius=6)
             item.pack(fill="x", pady=4, padx=4)
             ctk.CTkLabel(item, text=m.data_manutencao.strftime("%d/%m/%Y"),
-                         text_color=COR_PETROLEO, font=ctk.CTkFont(size=11, weight="bold"),
+                         text_color=COR_PETROLEO, font=fonte(FONTE_ROTULO, negrito=True),
                          anchor="w").pack(anchor="w", padx=10, pady=(8, 0))
-            ctk.CTkLabel(item, text=m.descricao, text_color="#3d3d3a",
-                         font=ctk.CTkFont(size=11), anchor="w", justify="left",
+            ctk.CTkLabel(item, text=m.descricao, text_color=COR_TEXTO,
+                         font=fonte(FONTE_CORPO), anchor="w", justify="left",
                          wraplength=380).pack(anchor="w", padx=10, pady=(2, 2))
             usuario_str = m.usuario.nome if m.usuario else "—"
             ctk.CTkLabel(item, text=f"Registrado por {usuario_str}",
-                         text_color="#888780", font=ctk.CTkFont(size=10), anchor="w"
+                         text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX), anchor="w"
                          ).pack(anchor="w", padx=10, pady=(0, 8))
 
     # ── Ações ─────────────────────────────────────────────────────────────────

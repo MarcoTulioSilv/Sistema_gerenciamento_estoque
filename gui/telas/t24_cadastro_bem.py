@@ -12,7 +12,11 @@ from Modulo_07_patrimonio import PatrimonioService, DadosBem, PatrimonioError, S
 logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    COR_PETROLEO, COR_PETROLEO_M, COR_CINZA_E, COR_CINZA_B, COR_BRANCO,
+    COR_PETROLEO, COR_PETROLEO_M, COR_PETROLEO_T, COR_PETROLEO_BG, COR_PETROLEO_BORDA,
+    COR_PETROLEO_L, COR_CINZA_E, COR_CINZA_B, COR_BRANCO,
+    COR_TEXTO, COR_TEXTO_SEC, COR_TEXTO_AUX,
+    FONTE_TITULO, FONTE_SECAO, FONTE_CORPO, FONTE_ROTULO, FONTE_AUX,
+    ALTURA_TOPBAR, ALTURA_CONTROLE, fonte,
 )
 
 
@@ -39,94 +43,98 @@ class TelaCadastroBem(ctk.CTkFrame):
     def _construir(self):
         titulo = "Editar bem" if self._bem_id else "Cadastrar bem"
 
-        self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=44, corner_radius=0)
+        self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=ALTURA_TOPBAR, corner_radius=0)
         self._topbar.pack(fill="x")
         self._topbar.pack_propagate(False)
-        ctk.CTkLabel(self._topbar, text=titulo, font=ctk.CTkFont(size=13, weight="bold"),
+        ctk.CTkLabel(self._topbar, text=titulo, font=fonte(FONTE_TITULO, negrito=True),
                      text_color=COR_PETROLEO).pack(side="left", padx=16)
         ctk.CTkLabel(self._topbar, text="Patrimônio › Bens › " + ("Editar" if self._bem_id else "Novo"),
-                     font=ctk.CTkFont(size=11),
-                     text_color="#888780").pack(side="left", padx=4)
+                     font=fonte(FONTE_AUX),
+                     text_color=COR_TEXTO_AUX).pack(side="left", padx=4)
 
         self._banner = FeedbackBanner(self)
         self._banner.pack(fill="x", padx=16)
 
         scroll = ctk.CTkScrollableFrame(self, fg_color=COR_CINZA_E, corner_radius=0)
-        scroll.pack(fill="both", expand=True, padx=16, pady=15)
+        scroll.pack(fill="both", expand=True, padx=16, pady=(12, 0))
 
         # ── Seção 1: Identificação ────────────────────────────────────────────
-        sec1 = SecaoFormulario(scroll, "Identificação")
+        sec1 = SecaoFormulario(scroll, "Identificação", cor_titulo=COR_PETROLEO)
         sec1.pack(fill="x", pady=(0, 10))
 
         grid_tombo = ctk.CTkFrame(sec1, fg_color="transparent")
         grid_tombo.pack(fill="x", padx=14, pady=(0, 8))
 
-        lbl_tombo_titulo = ctk.CTkLabel(grid_tombo, text="Número de tombo",
-                                        text_color="#5F5E5A",
-                                        font=ctk.CTkFont(size=11, weight="bold"),
-                                        anchor="w")
-        lbl_tombo_titulo.pack(anchor="w", pady=(0, 3))
+        ctk.CTkLabel(grid_tombo, text="Número de tombo", text_color=COR_TEXTO_SEC,
+                     font=fonte(FONTE_ROTULO, negrito=True), anchor="w").pack(anchor="w", pady=(0, 3))
 
-        tombo_box = ctk.CTkFrame(grid_tombo, fg_color="#EAF4F3",
-                                 corner_radius=6, border_width=1, border_color="#B9DCD8")
+        tombo_box = ctk.CTkFrame(grid_tombo, fg_color=COR_PETROLEO_BG,
+                                 corner_radius=6, border_width=1, border_color=COR_PETROLEO_BORDA)
         tombo_box.pack(fill="x")
         self._lbl_tombo = ctk.CTkLabel(tombo_box, text="—", text_color=COR_PETROLEO,
-                                       font=ctk.CTkFont(size=17, weight="bold", family="Consolas"))
-        self._lbl_tombo.pack(side="left", padx=(12, 8), pady=8)
+                                       font=fonte(FONTE_SECAO, negrito=True, mono=True))
+        self._lbl_tombo.pack(side="left", padx=(12, 12), pady=8)
         self._lbl_tombo_dica = ctk.CTkLabel(
-            tombo_box, text="", text_color="#14504C", font=ctk.CTkFont(size=10),
-            justify="left")
+            tombo_box, text="", text_color=COR_PETROLEO_T, font=fonte(FONTE_AUX),
+            justify="left", anchor="w")
         self._lbl_tombo_dica.pack(side="left", padx=(0, 12), pady=8)
 
-        self._descricao = Campo(sec1, "Descrição", obrigatorio=True, largura=500)
-        self._descricao.pack(fill="x", padx=14, pady=(8, 8))
+        self._descricao = Campo(sec1, "Descrição", obrigatorio=True, largura=200)
+        self._descricao.pack(fill="x", padx=14, pady=(8, 4))
 
         grid1 = ctk.CTkFrame(sec1, fg_color="transparent")
-        grid1.pack(fill="x", padx=14, pady=(0, 12))
-        grid1.grid_columnconfigure((0, 1), weight=1)
+        grid1.pack(fill="x", padx=14, pady=(0, 10))
+        grid1.grid_columnconfigure((0, 1), weight=1, uniform="sec1")
 
-        self._marca_modelo = Campo(grid1, "Marca / modelo", largura=220)
-        self._marca_modelo.grid(row=0, column=0, padx=(0, 12), sticky="ew")
+        self._marca_modelo = Campo(grid1, "Marca / modelo", largura=160)
+        self._marca_modelo.grid(row=0, column=0, padx=(0, 12), sticky="new")
 
-        self._lbl_localizacao = ctk.CTkLabel(grid1, text="Localização*", text_color="#5F5E5A",
-                                             font=ctk.CTkFont(size=11, weight="bold"), anchor="w")
-        self._lbl_localizacao.grid(row=0, column=1, sticky="nw", pady=(0, 3))
+        # Mesma estrutura do Campo (rótulo em cima, controle embaixo), para
+        # as duas colunas ficarem alinhadas.
+        bloco_loc = ctk.CTkFrame(grid1, fg_color="transparent")
+        bloco_loc.grid(row=0, column=1, sticky="new")
+        self._lbl_localizacao = ctk.CTkLabel(bloco_loc, text="Localização*", text_color=COR_TEXTO_SEC,
+                                             font=fonte(FONTE_ROTULO, negrito=True),
+                                             anchor="w", justify="left")
+        self._lbl_localizacao.pack(fill="x", pady=(0, 3))
         self._opt_localizacao = ctk.CTkOptionMenu(
-            grid1, values=["Carregando..."], width=220, height=34, corner_radius=6,
-            fg_color=COR_CINZA_E, button_color=COR_PETROLEO_M, text_color="#3d3d3a")
-        self._opt_localizacao.grid(row=0, column=1, sticky="ew",pady=(3, 0))
+            bloco_loc, values=["Carregando..."], width=160, height=ALTURA_CONTROLE, corner_radius=6,
+            fg_color=COR_CINZA_E, button_color=COR_PETROLEO_M, button_hover_color=COR_PETROLEO,
+            text_color=COR_TEXTO, font=fonte(FONTE_CORPO), dropdown_font=fonte(FONTE_CORPO),
+            dynamic_resizing=False)
+        self._opt_localizacao.pack(fill="x")
 
         # ── Seção 2: Aquisição ──────────────────────────────────────────────────
-        sec2 = SecaoFormulario(scroll, "Aquisição — todos opcionais")
+        sec2 = SecaoFormulario(scroll, "Aquisição — todos opcionais", cor_titulo=COR_PETROLEO)
         sec2.pack(fill="x", pady=(0, 10))
 
         grid2 = ctk.CTkFrame(sec2, fg_color="transparent")
-        grid2.pack(fill="x", padx=14, pady=(0, 12))
-        grid2.grid_columnconfigure((0, 1, 2), weight=1)
+        grid2.pack(fill="x", padx=14, pady=(0, 10))
+        grid2.grid_columnconfigure((0, 1, 2), weight=1, uniform="sec2")
 
-        self._data_aquisicao = Campo(grid2, "Data de aquisição", placeholder="dd/mm/aaaa", largura=140)
+        self._data_aquisicao = Campo(grid2, "Data de aquisição", placeholder="dd/mm/aaaa", largura=120)
         self._data_aquisicao.grid(row=0, column=0, padx=(0, 12), sticky="ew")
 
-        self._valor_aquisicao = Campo(grid2, "Valor de aquisição", placeholder="0,00", largura=140)
+        self._valor_aquisicao = Campo(grid2, "Valor de aquisição", placeholder="0,00", largura=120)
         self._valor_aquisicao.grid(row=0, column=1, padx=(0, 12), sticky="ew")
 
-        self._nota_fiscal = Campo(grid2, "Nota fiscal", placeholder="Número da NF", largura=140)
+        self._nota_fiscal = Campo(grid2, "Nota fiscal", placeholder="Número da NF", largura=120)
         self._nota_fiscal.grid(row=0, column=2, sticky="ew")
 
         # ── Seção 3: Observação ─────────────────────────────────────────────────
-        sec3 = SecaoFormulario(scroll, "Observação")
+        sec3 = SecaoFormulario(scroll, "Observação", cor_titulo=COR_PETROLEO)
         sec3.pack(fill="x", pady=(0, 10))
 
-        self._observacao = ctk.CTkTextbox(sec3, height=60, corner_radius=6,
-                                          fg_color=COR_CINZA_E, text_color="#3d3d3a")
+        self._observacao = ctk.CTkTextbox(sec3, height=72, corner_radius=6, font=fonte(FONTE_CORPO),
+                                          fg_color=COR_CINZA_E, text_color=COR_TEXTO)
         self._observacao.pack(fill="x", padx=14, pady=(0, 12))
 
         # ── Rodapé ───────────────────────────────────────────────────────────────
         rodape = ctk.CTkFrame(scroll, fg_color="transparent")
-        rodape.pack(fill="x", pady=8)
+        rodape.pack(fill="x", pady=(4, 12))
 
-        ctk.CTkButton(rodape, text="Cancelar", width=110, height=34,
-                      fg_color=COR_BRANCO, text_color="#3d3d3a",
+        ctk.CTkButton(rodape, text="Cancelar", width=110, height=ALTURA_CONTROLE,
+                      fg_color=COR_BRANCO, text_color=COR_TEXTO, font=fonte(FONTE_CORPO),
                       border_width=1, border_color=COR_CINZA_B,
                       hover_color=COR_CINZA_E,
                       command=lambda: self._on_navigate("bens_patrimoniais")).pack(side="left")
@@ -135,13 +143,14 @@ class TelaCadastroBem(ctk.CTkFrame):
         direita.pack(side="right")
 
         ctk.CTkButton(direita, text="Salvar e imprimir etiqueta",
-                      width=210, height=34,
-                      fg_color=COR_BRANCO, text_color=COR_PETROLEO_M,
-                      border_width=1, border_color="#B9DCD8", hover_color=COR_CINZA_E,
+                      width=0, height=ALTURA_CONTROLE, font=fonte(FONTE_CORPO),
+                      fg_color=COR_BRANCO, text_color=COR_PETROLEO_T,
+                      border_width=1, border_color=COR_PETROLEO_BORDA, hover_color=COR_PETROLEO_L,
                       command=self._salvar_e_imprimir).pack(side="left", padx=(0, 8))
 
-        ctk.CTkButton(direita, text="Salvar", width=140, height=34,
-                      fg_color=COR_PETROLEO_M, hover_color=COR_PETROLEO,
+        ctk.CTkButton(direita, text="Salvar", width=140, height=ALTURA_CONTROLE,
+                      fg_color=COR_PETROLEO_M, hover_color=COR_PETROLEO, text_color=COR_BRANCO,
+                      font=fonte(FONTE_CORPO, negrito=True),
                       command=self._salvar).pack(side="left")
 
     # ── Dados ─────────────────────────────────────────────────────────────────
@@ -177,7 +186,7 @@ class TelaCadastroBem(ctk.CTkFrame):
                 # Editar não move o bem (RN-11) — localização fica travada aqui.
                 self._opt_localizacao.configure(state="disabled")
                 self._lbl_localizacao.configure(
-                    text="Localização* — mudança de lotação é feita em Movimentar/Baixar")
+                    text="Localização* — para mudar, use Movimentar/Baixar")
         elif labels:
             self._opt_localizacao.set(labels[0])
 

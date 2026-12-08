@@ -45,6 +45,7 @@ import customtkinter as ctk
 from Modulo_06_dados import init_db, PerfilEnum
 from Modulo_05_admin import UsuarioService
 from gui.componentes.tabela_scroll import TabelaScroll
+from gui.componentes.tabela_canvas import TabelaCanvas
 from gui.componentes.tema import escala_por_resolucao
 
 # Mesmo contorno de gui/app.py: o CTk mantém registrados no ScalingTracker os
@@ -182,6 +183,22 @@ def auditar(raiz, tela, escala: float = 1.0) -> list[dict]:
             achados.append({"c": "C5", "w": f"{type(w).__name__}('{_texto(w)[:40]}')",
                             "v": "sem espaço — não exibido"})
             return
+        if isinstance(w, TabelaCanvas) and _visivel(w):
+            # Itens desenhados no canvas não são widgets: a tabela informa o
+            # que está visível (texto, fonte em px já escalada, cores, alvo).
+            for item in w.itens_auditaveis():
+                rotulo = f"TabelaCanvas('{item['texto'][:40]}')"
+                if item["px"] < FONTE_MIN:
+                    achados.append({"c": "C2", "w": rotulo, "v": f"{item['px']} px"})
+                razao = contraste(w, item["cor"], item["fundo"])
+                grande = item["px"] >= 24 or (item["negrito"] and item["px"] >= 19)
+                minimo = 3.0 if grande else 4.5
+                if razao < minimo:
+                    achados.append({"c": "C1", "w": rotulo, "v": f"{razao:.2f}:1 (mín {minimo}:1)"})
+                if "alvo" in item and min(item["alvo"]) < ALVO_MIN:
+                    achados.append({"c": "C3", "w": rotulo, "v": "×".join(map(str, item["alvo"])) + " px"})
+                if item["fora"]:
+                    achados.append({"c": "C5", "w": rotulo, "v": "passa da borda da lista"})
         if isinstance(w, TabelaScroll) and _visivel(w):
             pede, cabe = w.grade.winfo_reqwidth(), w._canvas.winfo_width()
             if pede > cabe + 1:
@@ -277,6 +294,9 @@ def main():
 
     raiz = ctk.CTk()
     raiz.overrideredirect(True)
+    # Sempre por cima: as capturas copiam a região da tela, e qualquer janela
+    # na frente (o próprio SCE, o editor) sairia no PNG no lugar da tela.
+    raiz.attributes("-topmost", True)
     raiz.geometry("+0+0")
     raiz.configure(fg_color="#F2F1ED")
 

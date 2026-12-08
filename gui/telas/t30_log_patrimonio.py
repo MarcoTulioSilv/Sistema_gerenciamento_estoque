@@ -12,16 +12,14 @@ import customtkinter as ctk
 
 from fuso_horario import formatar
 from gui.componentes.form_widgets import FeedbackBanner
+from gui.componentes.tabela_canvas import TabelaCanvas, Coluna, Texto
 from Modulo_07_patrimonio import PatrimonioService, PatrimonioError
 
 logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    COR_PETROLEO,
-    ALTURA_CONTROLE,
-    FONTE_TITULO,
-    ALTURA_TOPBAR, COR_BRANCO, COR_CINZA_B, COR_CINZA_E, COR_PETROLEO_M, COR_TEXTO,
-    COR_TEXTO_AUX, COR_TEXTO_FORTE, FONTE_AUX, FONTE_CORPO, FONTE_ROTULO, fonte,
+    COR_PETROLEO, ALTURA_CONTROLE, FONTE_TITULO, ALTURA_TOPBAR, COR_BRANCO, COR_CINZA_B,
+    COR_CINZA_E, COR_PETROLEO_M, COR_TEXTO, COR_TEXTO_AUX, FONTE_AUX, FONTE_CORPO, fonte,
 )
 
 _TIPOS_FILTRO = [
@@ -54,10 +52,12 @@ _EVENTO_LABEL = {
     "dispositivo_pareado":   "Dispositivo pareado",
 }
 
+# Larguras mínimas na escala 1,0; Descrição absorve a sobra e quebra linha.
 _COLUNAS = [
-    ("Data/Hora", 130),
-    ("Usuário",   130),
-    ("Evento",    170),
+    Coluna("Data/Hora", 160),
+    Coluna("Usuário",   140, peso=1),
+    Coluna("Evento",    170, peso=1),
+    Coluna("Descrição", 260, peso=5),
 ]
 
 
@@ -127,28 +127,14 @@ class TelaLogPatrimonio(ctk.CTkFrame):
         self._entry_busca.bind("<KeyRelease>", lambda e: self._filtrar())
 
         ctk.CTkButton(filt, text="Filtrar", width=80, height=30,
-                      fg_color=COR_PETROLEO_M, text_color=COR_BRANCO, hover_color="#1a5276",
+                      fg_color=COR_PETROLEO_M, text_color=COR_BRANCO, hover_color=COR_PETROLEO,
                       font=fonte(FONTE_CORPO),
                       command=self._carregar).pack(side="left")
 
-        # Cabeçalho
-        hdr = ctk.CTkFrame(self, fg_color=COR_BRANCO, corner_radius=0,
-                           border_width=1, border_color=COR_CINZA_B)
-        hdr.pack(fill="x", padx=16, pady=(8, 0))
-        hdr.grid_columnconfigure(3, weight=1)  # Descrição é a coluna que expande
-
-        for col, (txt, larg) in enumerate(_COLUNAS):
-            ctk.CTkLabel(hdr, text=txt.upper(), text_color=COR_TEXTO_AUX,
-                         font=fonte(FONTE_ROTULO, negrito=True),
-                         width=larg, anchor="w").grid(
-                row=0, column=col, padx=4, pady=5, sticky="w")
-        ctk.CTkLabel(hdr, text="DESCRIÇÃO", text_color=COR_TEXTO_AUX,
-                     font=fonte(FONTE_ROTULO, negrito=True),
-                     anchor="w").grid(row=0, column=3, padx=4, pady=5, sticky="w")
-
-        self._scroll = ctk.CTkScrollableFrame(self, fg_color=COR_CINZA_E,
-                                               corner_radius=0)
-        self._scroll.pack(fill="both", expand=True, padx=16, pady=(0, 4))
+        # Lista desenhada num canvas (TabelaCanvas): o scroll infinito com
+        # um CTkFrame + 4 CTkLabel por linha travava a cada página.
+        self._tabela = TabelaCanvas(self, _COLUNAS)
+        self._tabela.pack(fill="both", expand=True, padx=16, pady=(8, 4))
 
         # Rodapé
         self._lbl_rodape = ctk.CTkLabel(
@@ -222,10 +208,7 @@ class TelaLogPatrimonio(ctk.CTkFrame):
         ]
         self._lista_filtrada_atual = filtrados
         self._pagina_atual = 0
-
-        for w in self._scroll.winfo_children():
-            w.destroy()
-
+        self._tabela.limpar()
         self._renderizar_proxima_pagina()
 
     def _renderizar_proxima_pagina(self):
@@ -236,13 +219,13 @@ class TelaLogPatrimonio(ctk.CTkFrame):
 
         lote_linhas = self._lista_filtrada_atual[inicio:fim]
         if lote_linhas:
-            self._renderizar(lote_linhas, limpar_tela=False)
+            self._renderizar(lote_linhas)
             self._pagina_atual += 1
         elif self._pagina_atual == 0:
             # Primeira página sem nenhum resultado — chama _renderizar mesmo
             # vazia para exibir "Nenhum registro encontrado" (sem incrementar
             # _pagina_atual, então o monitor de scroll não insiste depois).
-            self._renderizar([], limpar_tela=False)
+            self._renderizar([])
 
         self.after(100, lambda: setattr(self, '_carregando_pagina', False))
 
@@ -251,8 +234,7 @@ class TelaLogPatrimonio(ctk.CTkFrame):
 
         if not self._carregando_pagina and inicio_proxima < len(self._lista_filtrada_atual):
             try:
-                _, bottom = self._scroll._parent_canvas.yview()
-                if bottom >= 0.95:
+                if self._tabela.fracao_final_visivel() >= 0.95:
                     self._renderizar_proxima_pagina()
             except Exception:
                 pass
@@ -261,43 +243,21 @@ class TelaLogPatrimonio(ctk.CTkFrame):
 
     # ── Renderização ──────────────────────────────────────────────────────────
 
-    def _renderizar(self, linhas: list[dict], limpar_tela=True):
-        if limpar_tela:
-            for w in self._scroll.winfo_children():
-                w.destroy()
-
+    def _renderizar(self, linhas: list[dict]):
         if not linhas and self._pagina_atual == 0:
-            ctk.CTkLabel(self._scroll, text="Nenhum registro encontrado.",
-                         text_color=COR_TEXTO_FORTE).pack(pady=24)
+            self._tabela.mostrar_mensagem("Nenhum registro encontrado.")
             self._lbl_rodape.configure(text="")
             return
 
-        col_widths = [c[1] for c in _COLUNAS]
-
-        if not hasattr(self, "_font_linha"):
-            self._font_linha = fonte(FONTE_AUX)
-
-        for i, d in enumerate(linhas):
-            bg = COR_BRANCO if i % 2 == 0 else COR_CINZA_E
-            row = ctk.CTkFrame(self._scroll, fg_color=bg, corner_radius=0)
-            row.pack(fill="x")
-            row.grid_columnconfigure(3, weight=1)  # Descrição é a coluna que expande
-
-            data_formatada = formatar(d["data_hora"], "%d/%m/%Y %H:%M:%S")
-            valores = [data_formatada, d["usuario"], d["evento"]]
-            for col, (val, larg) in enumerate(zip(valores, col_widths)):
-                ctk.CTkLabel(row, text=val, text_color=COR_TEXTO,
-                             font=self._font_linha, width=larg,
-                             anchor="w").grid(row=0, column=col, padx=4, pady=5, sticky="w")
-
-            ctk.CTkLabel(row, text=d["descricao"], text_color=COR_TEXTO,
-                         font=self._font_linha, anchor="w", justify="left").grid(
-                row=0, column=3, padx=4, pady=5, sticky="w")
-
+        self._tabela.adicionar_linhas([
+            [Texto(formatar(d["data_hora"], "%d/%m/%Y %H:%M:%S")), Texto(d["usuario"]),
+             Texto(d["evento"]), Texto(d["descricao"])]
+            for d in linhas
+        ])
+        # Conta o total exibido (antes mostrava só o tamanho da última página).
+        total = len(self._lista_filtrada_atual)
         self._lbl_rodape.configure(
-            text=f"{len(linhas)} registro(s) exibidos — somente leitura.")
-
-        self._scroll.update_idletasks()
+            text=f"{self._tabela.total_linhas} de {total} registro(s) — somente leitura.")
 
     def limpar_memoria(self):
         """Limpa os registros de log baixados do banco."""

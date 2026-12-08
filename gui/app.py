@@ -493,6 +493,9 @@ class TitleBar(ctk.CTkFrame):
         super().__init__(master, fg_color=cor_fundo, height=36, corner_radius=0)
         self.pack_propagate(False)
         cor_hover = COR_PETROLEO_M if modo == "patrimonio" else COR_AZUL_M
+        # A+/A- preenchidos com o tom médio da barra, sem contorno (o contorno
+        # branco aparecia como uma linha no cabeçalho).
+        cor_ativo = COR_PETROLEO if modo == "patrimonio" else COR_AZUL
 
         ctk.CTkLabel(
             self, text= texto_titulo,
@@ -510,14 +513,14 @@ class TitleBar(ctk.CTkFrame):
 
         # Botão Aumentar (A+)
         ctk.CTkButton(frame_zoom, text="A+", width=32, height=26,
-                      fg_color="transparent", hover_color=cor_hover, text_color="white",
-                      border_width=1, border_color="white", font=fonte(FONTE_ROTULO, negrito=True),
+                      fg_color=cor_hover, hover_color=cor_ativo, text_color="white",
+                      font=fonte(FONTE_ROTULO, negrito=True),
                       command=lambda: self.winfo_toplevel().ajustar_zoom(0.1)).pack(side="left", padx=2)
 
         # Botão Diminuir (A-)
         ctk.CTkButton(frame_zoom, text="A-", width=32, height=26,
-                      fg_color="transparent", hover_color=cor_hover, text_color="white",
-                      border_width=1, border_color="white", font=fonte(FONTE_ROTULO, negrito=True),
+                      fg_color=cor_hover, hover_color=cor_ativo, text_color="white",
+                      font=fonte(FONTE_ROTULO, negrito=True),
                       command=lambda: self.winfo_toplevel().ajustar_zoom(-0.1)).pack(side="left", padx=2)
 
 

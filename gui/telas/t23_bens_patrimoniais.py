@@ -1,8 +1,8 @@
 """
 gui.telas.t23_bens_patrimoniais.py
 Tela T-23 — Listagem de bens patrimoniais, filtros e seleção (MOD-07).
-Padrão de scroll infinito de t10_posicao_estoque.py; tabela com colunas
-proporcionais (TabelaScroll.definir_colunas) — cabe em 1280×720 sem rolagem lateral.
+Scroll infinito (páginas de 30) sobre TabelaCanvas: lista desenhada num
+canvas, colunas proporcionais — cabe em 1280×720 sem rolagem lateral.
 """
 import logging
 import os
@@ -14,7 +14,9 @@ from tkinter import filedialog
 
 from gui.componentes.form_widgets import FeedbackBanner
 from gui.componentes.seletor_impressora import SeletorImpressora
-from gui.componentes.tabela_scroll import TabelaScroll
+from gui.componentes.tabela_canvas import (
+    TabelaCanvas, Coluna, Texto, Selo, Botao, Botoes, Marcador,
+)
 from Modulo_07_patrimonio import (
     PatrimonioService, FiltroBens, ModeloEtiqueta, PatrimonioError, SaidaEtiqueta,
 )
@@ -23,11 +25,10 @@ logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
     COR_PETROLEO, COR_PETROLEO_M, COR_PETROLEO_L, COR_PETROLEO_T, COR_PETROLEO_BORDA,
-    COR_CINZA_E, COR_CINZA_B, COR_BRANCO, COR_NEUTRO_BG,
-    COR_TEXTO, COR_TEXTO_FORTE, COR_TEXTO_SEC, COR_TEXTO_AUX,
-    COR_VERDE_BG, COR_VERDE_T, COR_AMBER_BG, COR_AMBER_T, COR_VERM_BG, COR_VERM,
-    FONTE_TITULO, FONTE_SECAO, FONTE_CORPO, FONTE_ROTULO, FONTE_AUX,
-    ALTURA_TOPBAR, ALTURA_CONTROLE, ALTURA_BOTAO_LINHA, fonte,
+    COR_CINZA_E, COR_CINZA_B, COR_BRANCO, COR_NEUTRO_BG, COR_TEXTO_FORTE, COR_TEXTO_SEC,
+    COR_TEXTO_AUX, COR_VERDE_BG, COR_VERDE_T, COR_AMBER_BG, COR_AMBER_T, COR_VERM_BG, COR_VERM,
+    FONTE_TITULO, FONTE_CORPO, FONTE_ROTULO, FONTE_AUX, ALTURA_TOPBAR, ALTURA_CONTROLE,
+    ALTURA_BOTAO_LINHA, fonte,
 )
 
 _SITUACAO_LABEL = {
@@ -41,20 +42,19 @@ _SITUACAO_COR = {
     "Baixado":      (COR_VERM_BG, COR_VERM),
 }
 
-# (título, largura mínima, peso) — larguras na escala 1,0. As colunas com
-# peso dividem a sobra e quebram o texto (TabelaScroll.definir_colunas);
-# a soma das mínimas cabe em 1280×720 sem rolagem lateral.
-_COL_CHECK = (36, 0)
+# Larguras mínimas na escala 1,0; as colunas com peso dividem a sobra e
+# quebram o texto. A soma das mínimas cabe em 1280×720 sem rolagem lateral.
 _COLUNAS = [
-    ("Tombo",           96, 0),
-    ("Descrição",      136, 3),
-    ("Marca / modelo", 100, 2),
-    ("Localização",    136, 3),
-    ("Situação",       108, 0),
-    ("Etiqueta",        92, 0),
-    ("Manutenção",     112, 0),
+    Coluna("",                44),
+    Coluna("Tombo",           96),
+    Coluna("Descrição",      136, peso=3),
+    Coluna("Marca / modelo", 100, peso=2),
+    Coluna("Localização",    136, peso=3),
+    Coluna("Situação",       108, alinhar="center"),
+    Coluna("Etiqueta",        92, alinhar="center"),
+    Coluna("Manutenção",     112, alinhar="center"),
+    Coluna("Ação",            84, alinhar="center"),
 ]
-_COL_ACAO = (80, 0)
 
 _FILTRO_SITUACAO = {
     "Ativos": ("ativo", True),
@@ -183,33 +183,11 @@ class TelaBensPatrimoniais(ctk.CTkFrame):
                       border_width=1, border_color=COR_CINZA_B, font=fonte(FONTE_CORPO),
                       command=self._limpar_selecao).grid(row=0, column=len(acoes) + 2, padx=(0, 12), pady=8)
 
-        # Tabela: cabeçalho (row 0) e linhas de dados (row 1+) compartilham a
-        # MESMA grade (self._tabela.grade) — garante alinhamento de coluna
-        # de verdade, e dá scroll vertical + horizontal juntos (ver
-        # gui/componentes/tabela_scroll.py).
-        self._tabela = TabelaScroll(self, fg_color_grade=COR_BRANCO,
-                                    border_width=1, border_color=COR_CINZA_B, corner_radius=0)
+        # Lista desenhada num canvas (TabelaCanvas): widgets por célula
+        # travavam o scroll infinito e o A+/A- por segundos.
+        self._tabela = TabelaCanvas(self, _COLUNAS,
+                                    marcador_cabecalho=self._alternar_selecao_pagina)
         self._tabela.pack(fill="both", expand=True, padx=16, pady=(0, 0))
-        self._tabela.definir_colunas(
-            [_COL_CHECK] + [(m, p) for _, m, p in _COLUNAS] + [_COL_ACAO], padx=0)
-
-        grade = self._tabela.grade
-        self._chk_todos = ctk.CTkCheckBox(grade, text="", width=28, height=28,
-                                          checkbox_width=20, checkbox_height=20,
-                                          onvalue=True, offvalue=False,
-                                          command=self._alternar_selecao_pagina)
-        self._chk_todos.grid(row=0, column=0, padx=(8, 0), pady=8, sticky="w")
-
-        for col, (txt, _, _) in enumerate(_COLUNAS, start=1):
-            ancora = "center" if col >= 5 else "w"
-            ctk.CTkLabel(grade, text=txt.upper(), text_color=COR_TEXTO_AUX,
-                         font=fonte(FONTE_ROTULO, negrito=True), padx=8,
-                         anchor=ancora, justify="left",
-                         wraplength=self._tabela.largura_texto(col),
-                         ).grid(row=0, column=col, pady=8, sticky="ew")
-        ctk.CTkLabel(grade, text="AÇÃO", text_color=COR_TEXTO_AUX,
-                     font=fonte(FONTE_ROTULO, negrito=True),
-                     ).grid(row=0, column=len(_COLUNAS) + 1, pady=8)
 
         self._lbl_rodape = ctk.CTkLabel(
             self, text="", text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX))
@@ -272,7 +250,7 @@ class TelaBensPatrimoniais(ctk.CTkFrame):
 
         self._lista_filtrada_atual = filtrados
         self._pagina_atual = 0
-        self._tabela.limpar_linhas(a_partir_da_row=1)
+        self._tabela.limpar()
         self._renderizar_proxima_pagina()
 
     def _renderizar_proxima_pagina(self):
@@ -291,8 +269,7 @@ class TelaBensPatrimoniais(ctk.CTkFrame):
 
         if not self._carregando_pagina and inicio_proxima < len(self._lista_filtrada_atual):
             try:
-                _, bottom = self._tabela._canvas.yview()
-                if bottom >= 0.95:
+                if self._tabela.fracao_final_visivel() >= 0.95:
                     self._renderizar_proxima_pagina()
             except Exception:
                 pass
@@ -321,8 +298,7 @@ class TelaBensPatrimoniais(ctk.CTkFrame):
             self._selecionados.discard(bem_id)
         self._atualizar_barra_selecao()
 
-    def _alternar_selecao_pagina(self):
-        marcar = bool(self._chk_todos.get())
+    def _alternar_selecao_pagina(self, marcar: bool):
         visiveis = self._lista_filtrada_atual[:self._pagina_atual * self._itens_por_pagina]
         for bem, _ in visiveis:
             self._alternar_bem(bem.id, marcar)
@@ -330,13 +306,14 @@ class TelaBensPatrimoniais(ctk.CTkFrame):
 
     def _filtrar_sem_resetar_pagina(self):
         pagina_atual = self._pagina_atual
-        self._tabela.limpar_linhas(a_partir_da_row=1)
+        self._tabela.limpar()
         self._pagina_atual = 0
         while self._pagina_atual < pagina_atual:
             self._renderizar_proxima_pagina()
 
     def _limpar_selecao(self):
         self._selecionados.clear()
+        self._tabela.definir_marcador_cabecalho(False)
         self._atualizar_barra_selecao()
         self._filtrar_sem_resetar_pagina()
 
@@ -355,77 +332,35 @@ class TelaBensPatrimoniais(ctk.CTkFrame):
     # ── Renderização ──────────────────────────────────────────────────────────
 
     def _renderizar(self, bens, indice_inicial: int):
-        grade = self._tabela.grade
-
         if not bens and indice_inicial == 0:
-            ctk.CTkLabel(grade, text="Nenhum bem encontrado com esses filtros.",
-                         text_color=COR_TEXTO_AUX, font=fonte(FONTE_SECAO, negrito=True),
-                         ).grid(row=1, column=0, columnspan=len(_COLUNAS) + 2, pady=24)
+            self._tabela.mostrar_mensagem("Nenhum bem encontrado com esses filtros.")
             self._lbl_rodape.configure(text="")
             return
 
-        # Linha zebrada contínua: cada célula pinta o fundo e não há padx
-        # entre colunas (o recuo do texto é interno ao rótulo).
-        for offset, (bem, ultima_manutencao) in enumerate(bens):
-            i = indice_inicial + offset
-            row_idx = i + 1  # row 0 é o cabeçalho, na mesma grade
-            bg = COR_BRANCO if i % 2 == 0 else COR_CINZA_E
-
-            celula_chk = ctk.CTkFrame(grade, fg_color=bg, corner_radius=0)
-            celula_chk.grid(row=row_idx, column=0, sticky="nsew")
-            var = ctk.BooleanVar(value=bem.id in self._selecionados)
-            ctk.CTkCheckBox(celula_chk, text="", width=28, height=28,
-                            checkbox_width=20, checkbox_height=20, variable=var,
-                            command=lambda b=bem.id, v=var: self._alternar_bem(b, v.get())
-                            ).pack(padx=(8, 0), pady=4, anchor="w")
-
-            situacao_label = _SITUACAO_LABEL.get(bem.situacao.value, bem.situacao.value)
-            valores = [
-                bem.tombo,
-                bem.descricao,
-                bem.marca_modelo or "—",
-                bem.localizacao.nome_completo if bem.localizacao else "—",
-            ]
-            for col, val in enumerate(valores, start=1):
-                tombo = col == 1
-                ctk.CTkLabel(grade, text=val,
-                             text_color=COR_PETROLEO if tombo else COR_TEXTO,
-                             font=fonte(FONTE_CORPO, negrito=tombo, mono=tombo),
-                             fg_color="transparent", bg_color=bg, anchor="w", justify="left",
-                             padx=8, height=ALTURA_CONTROLE,
-                             wraplength=self._tabela.largura_texto(col),
-                             ).grid(row=row_idx, column=col, sticky="nsew")
-
+        linhas = []
+        for bem, ultima_manutencao in bens:
+            situacao = _SITUACAO_LABEL.get(bem.situacao.value, bem.situacao.value)
             if bem.etiqueta_impressa_em:
-                etiqueta = ("Impressa", COR_NEUTRO_BG, COR_TEXTO_SEC)
+                etiqueta = Selo("Impressa", COR_NEUTRO_BG, COR_TEXTO_SEC)
             else:
-                etiqueta = ("Nunca", COR_AMBER_BG, COR_AMBER_T)
-            for col, (texto, fundo, cor) in (
-                    (5, (situacao_label, *_SITUACAO_COR.get(situacao_label, (COR_NEUTRO_BG, COR_TEXTO_SEC)))),
-                    (6, etiqueta)):
-                celula = ctk.CTkFrame(grade, fg_color=bg, corner_radius=0)
-                celula.grid(row=row_idx, column=col, sticky="nsew")
-                ctk.CTkLabel(celula, text=texto, fg_color=fundo, text_color=cor,
-                             font=fonte(FONTE_ROTULO, negrito=True),
-                             corner_radius=6, padx=8, height=24).pack(expand=True)
-
+                etiqueta = Selo("Nunca", COR_AMBER_BG, COR_AMBER_T)
             if ultima_manutencao:
-                txt_manut, cor_manut = ultima_manutencao.strftime("%d/%m/%Y"), COR_TEXTO
+                manutencao = Texto(ultima_manutencao.strftime("%d/%m/%Y"))
             else:
-                txt_manut, cor_manut = "Nunca", COR_AMBER_T
-            ctk.CTkLabel(grade, text=txt_manut, text_color=cor_manut,
-                         fg_color="transparent", bg_color=bg, font=fonte(FONTE_CORPO), anchor="center",
-                         ).grid(row=row_idx, column=7, sticky="nsew")
-
-            celula_acao = ctk.CTkFrame(grade, fg_color=bg, corner_radius=0)
-            celula_acao.grid(row=row_idx, column=len(_COLUNAS) + 1, sticky="nsew")
-            ctk.CTkButton(
-                celula_acao, text="Abrir", width=64, height=ALTURA_BOTAO_LINHA,
-                fg_color=COR_BRANCO, text_color=COR_PETROLEO_T,
-                border_width=1, border_color=COR_CINZA_B,
-                hover_color=COR_PETROLEO_L, font=fonte(FONTE_CORPO),
-                command=lambda b=bem.id: self._on_navigate("movimentar_bem", extra=b)
-            ).pack(expand=True, pady=4)
+                manutencao = Texto("Nunca", cor=COR_AMBER_T)
+            linhas.append([
+                Marcador(bem.id in self._selecionados,
+                         lambda marcado, b=bem.id: self._alternar_bem(b, marcado)),
+                Texto(bem.tombo, cor=COR_PETROLEO, negrito=True, mono=True),
+                Texto(bem.descricao),
+                Texto(bem.marca_modelo or "—"),
+                Texto(bem.localizacao.nome_completo if bem.localizacao else "—"),
+                Selo(situacao, *_SITUACAO_COR.get(situacao, (COR_NEUTRO_BG, COR_TEXTO_SEC))),
+                etiqueta,
+                manutencao,
+                Botoes([Botao("Abrir", lambda b=bem.id: self._on_navigate("movimentar_bem", extra=b))]),
+            ])
+        self._tabela.adicionar_linhas(linhas)
 
         # Conta pelo que acabou de ser desenhado: _pagina_atual só avança
         # DEPOIS desta chamada (o rodapé mostrava "0 de N" na primeira página).

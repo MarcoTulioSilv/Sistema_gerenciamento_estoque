@@ -15,6 +15,8 @@ from gui.componentes.tema import (
     COR_AZUL, COR_AZUL_M, COR_SIDEBAR, COR_SIDEBAR_H, COR_SIDEBAR_A,
     COR_PETROLEO, COR_PETROLEO_M, COR_SIDEBAR_PATRIM, COR_SIDEBAR_PATRIM_H, COR_SIDEBAR_PATRIM_A,
     COR_CINZA_E, COR_TEXTO, COR_VERMELHO,
+    COR_SIDEBAR_GRUPO, COR_SIDEBAR_PATRIM_GRUPO, COR_SIDEBAR_TEXTO_SEC,
+    FONTE_SECAO, FONTE_CORPO, FONTE_ROTULO, ALTURA_CONTROLE, fonte, escala_por_resolucao,
 )
 
 logger = logging.getLogger(__name__)
@@ -113,7 +115,13 @@ class SCEApp(ctk.CTk):
             except Exception as e:
                 logger.error("Erro ao definir App ID no Windows: %s", e)
 
+        # Escala = fator automático pela resolução do monitor (tema.escala_por_resolucao)
+        # × zoom escolhido pelo usuário em A+/A-. Aplicada no primeiro ciclo,
+        # quando o Tk já sabe em qual monitor a janela está.
+        self._escala_base = 1.0
+        self._zoom_usuario = 1.0
         self.escala_atual = 1.0
+        self.after(0, self._aplicar_escala_automatica)
 
         self.title("Sistema de Controle de Estoque - Centro de Uro-Nefrologia")
         self.geometry("1100x600")
@@ -395,19 +403,38 @@ class SCEApp(ctk.CTk):
         if tela:
             tela.pack(fill="both", expand= True)
 
-    def ajustar_zoom(self, incremento):
-        """Aumenta ou diminui o tamanho de todas as fontes e componentes do sistema"""
-        nova_escala = self.escala_atual + incremento
-        
-        # Limites de segurança para a interface não explodir na tela nem ficar minúscula
-        if 0.8 <= nova_escala <= 1.4: 
-            self.escala_atual = nova_escala
-            
-            # Aplica o zoom nos textos e widgets
+    def _aplicar_escala_automatica(self):
+        """
+        Ajusta o tamanho de fontes e componentes à resolução do monitor.
+        winfo_screenwidth/height vêm em pixels físicos (o CTk liga o DPI
+        awareness); dividindo pelo zoom do Windows chega-se à resolução
+        lógica, que é a que importa para o layout.
+        """
+        try:
+            dpi = ctk.ScalingTracker.get_window_dpi_scaling(self)
+            largura = self.winfo_screenwidth() / dpi
+            altura = self.winfo_screenheight() / dpi
+            self._escala_base = escala_por_resolucao(int(largura), int(altura))
+            logger.info("Resolução lógica %dx%d (DPI %.2f) — escala automática %.2f",
+                        largura, altura, dpi, self._escala_base)
+        except Exception as e:
+            logger.error("Falha ao calcular escala automática: %s", e)
+            self._escala_base = 1.0
+        self._definir_escala()
+
+    def _definir_escala(self):
+        nova = round(self._escala_base * self._zoom_usuario, 2)
+        if nova != self.escala_atual:
+            self.escala_atual = nova
             ctk.set_widget_scaling(self.escala_atual)
-            
-            # (Opcional) Se quiser que a janela inteira cresça junto
-            # ctk.set_window_scaling(self.escala_atual)
+
+    def ajustar_zoom(self, incremento):
+        """A+/A-: zoom do usuário, multiplicado sobre a escala automática."""
+        novo_zoom = round(self._zoom_usuario + incremento, 2)
+        # Limites para a interface não explodir na tela nem ficar minúscula
+        if 0.8 <= novo_zoom <= 1.4:
+            self._zoom_usuario = novo_zoom
+            self._definir_escala()
 
     def destroy(self):
        self._scheduler.parar()
@@ -465,10 +492,11 @@ class TitleBar(ctk.CTkFrame):
                         else "Sistema de Controle de Estoque - Centro de Uro-nefrologia")
         super().__init__(master, fg_color=cor_fundo, height=36, corner_radius=0)
         self.pack_propagate(False)
+        cor_hover = COR_PETROLEO_M if modo == "patrimonio" else COR_AZUL_M
 
         ctk.CTkLabel(
             self, text= texto_titulo,
-            text_color="white", font=ctk.CTkFont(size=14, weight="bold")
+            text_color="white", font=fonte(FONTE_CORPO, negrito=True)
         ).pack(side="left", padx=8)
 
         #Informações do usuário e botão de logout
@@ -481,11 +509,15 @@ class TitleBar(ctk.CTkFrame):
 
 
         # Botão Aumentar (A+)
-        ctk.CTkButton(frame_zoom, text="A+", width=30, height=28,
+        ctk.CTkButton(frame_zoom, text="A+", width=32, height=26,
+                      fg_color="transparent", hover_color=cor_hover, text_color="white",
+                      border_width=1, border_color="white", font=fonte(FONTE_ROTULO, negrito=True),
                       command=lambda: self.winfo_toplevel().ajustar_zoom(0.1)).pack(side="left", padx=2)
-                      
+
         # Botão Diminuir (A-)
-        ctk.CTkButton(frame_zoom, text="A-", width=27, height=25,
+        ctk.CTkButton(frame_zoom, text="A-", width=32, height=26,
+                      fg_color="transparent", hover_color=cor_hover, text_color="white",
+                      border_width=1, border_color="white", font=fonte(FONTE_ROTULO, negrito=True),
                       command=lambda: self.winfo_toplevel().ajustar_zoom(-0.1)).pack(side="left", padx=2)
 
 
@@ -494,7 +526,7 @@ class TitleBar(ctk.CTkFrame):
         ctk.CTkLabel(                   
             frame_direita,
             text= f"{nome_perfil} . {hora}",
-            text_color="white", font=ctk.CTkFont(size=11)
+            text_color="white", font=fonte(FONTE_ROTULO)
         ).pack(side="left")
     
 class Sidebar(ctk.CTkFrame):
@@ -555,6 +587,7 @@ class Sidebar(ctk.CTkFrame):
         self._menu = self.MENU_PATRIMONIO if modo == "patrimonio" else self.MENU_ESTOQUE
         self._cor_hover = COR_SIDEBAR_PATRIM_H if modo == "patrimonio" else COR_SIDEBAR_H
         self._cor_ativo = COR_SIDEBAR_PATRIM_A if modo == "patrimonio" else COR_SIDEBAR_A
+        self._cor_grupo = COR_SIDEBAR_PATRIM_GRUPO if modo == "patrimonio" else COR_SIDEBAR_GRUPO
         self._construir()
 
     def _construir(self):
@@ -565,16 +598,16 @@ class Sidebar(ctk.CTkFrame):
         ctk.CTkLabel(                   
             frame_perfil,
             text= f"{nome_perfil}",
-            text_color="white", font=ctk.CTkFont(size=16, weight="bold"),
+            text_color="white", font=fonte(FONTE_SECAO, negrito=True),
             anchor="w"
         ).pack(anchor="w", pady=(0,2))
 
-        badge_perfil=ctk.CTkFrame(frame_perfil, fg_color="#3A5B7C", 
+        badge_perfil=ctk.CTkFrame(frame_perfil, fg_color=self._cor_hover,
                                   corner_radius=10)
         badge_perfil.pack(anchor="w")
 
         ctk.CTkLabel(badge_perfil, text=usuario_perfil,
-                     text_color="#B3D4F0", font=ctk.CTkFont(size=11, weight="bold"),
+                     text_color="white", font=fonte(FONTE_ROTULO, negrito=True),
                      anchor="w").pack(padx=10, pady=2)
 
         #linha separadora 
@@ -603,8 +636,8 @@ class Sidebar(ctk.CTkFrame):
                     ctk.CTkLabel(
                         self._menu_scroll, 
                         text=label_pendente.upper(),
-                        text_color="#7fa8cc",
-                        font=ctk.CTkFont(size=9, weight="bold"),
+                        text_color=self._cor_grupo,
+                        font=fonte(FONTE_ROTULO, negrito=True),
                         anchor="w",
                     ).pack(fill="x", padx=14, pady=(10, 2))
 
@@ -616,9 +649,9 @@ class Sidebar(ctk.CTkFrame):
                     fg_color="transparent",
                     text_color="white",
                     hover_color=self._cor_hover,
-                    height=32,
+                    height=ALTURA_CONTROLE,
                     corner_radius=6,
-                    font=ctk.CTkFont(size=12),
+                    font=fonte(FONTE_CORPO),
                     state="normal",
                     command=lambda d=destino: self._clicar(d)
                 )
@@ -631,16 +664,16 @@ class Sidebar(ctk.CTkFrame):
 
         #botão troca senha
         btn_senha= ctk.CTkButton(frame_rodape, text="Trocar senha",
-                                 fg_color="transparent", text_color="#888780", height=30,
-                                 font=ctk.CTkFont(size=11),
+                                 fg_color="transparent", text_color=COR_SIDEBAR_TEXTO_SEC, height=30,
+                                 hover_color=self._cor_hover, font=fonte(FONTE_ROTULO),
                                  command=lambda:self._on_navigate("troca_senha"))
         btn_senha.grid(row=0,column=0, padx=(0,4), sticky="ew")
 
         #botão sair
         btn_sair= ctk.CTkButton(
-            frame_rodape, text="Sair",width=50, height=24,
-            fg_color="transparent",text_color="#888780",
-            font=ctk.CTkFont(size=11, weight="bold"),command=self._on_logout
+            frame_rodape, text="Sair",width=50, height=30,
+            fg_color="transparent",text_color=COR_SIDEBAR_TEXTO_SEC, hover_color=self._cor_hover,
+            font=fonte(FONTE_ROTULO, negrito=True),command=self._on_logout
         )
         btn_sair.grid(row=0,column=1,padx=(4,0), sticky="ew")
 
@@ -656,7 +689,7 @@ class Sidebar(ctk.CTkFrame):
                 self, text=texto_troca, anchor="w",
                 fg_color=self._cor_hover, hover_color=self._cor_ativo,
                 text_color="white", height=38, corner_radius=0,
-                font=ctk.CTkFont(size=12, weight="bold"),
+                font=fonte(FONTE_CORPO, negrito=True),
                 command=self._on_trocar_modo,
             )
             btn_modo.pack(fill="x", side="bottom")

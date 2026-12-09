@@ -12,12 +12,14 @@ from Modulo_02_estoque import EstoqueService
 logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    COR_AZUL, COR_AZUL_M, COR_CINZA_E, COR_CINZA_B, COR_BRANCO, COR_VERM, COR_VERDE,
+    ALTURA_TOPBAR, COR_AZUL, COR_AZUL_H, COR_AZUL_M, COR_BRANCO, COR_CINZA_B, COR_CINZA_E,
+    COR_NEUTRO_BG, COR_TEXTO, COR_TEXTO_AUX, COR_TEXTO_FORTE, COR_TEXTO_SEC, COR_VERDE_BG,
+    COR_VERDE_T, FONTE_AUX, FONTE_CORPO, FONTE_ROTULO, FONTE_TITULO, fonte,
 )
 
 _SITUACAO_COR = {
-    "Normal":           ("#EAF3DE", "#27500A"),
-    "Sem controle":     ("#F1EFE8", "#5F5E5A"),
+    "Normal":           (COR_VERDE_BG, COR_VERDE_T),
+    "Sem controle":     (COR_NEUTRO_BG, COR_TEXTO_SEC),
 }
 
 _COLUNAS = [
@@ -45,16 +47,16 @@ class TelaEstoqueMinimo(ctk.CTkFrame):
 
     def _construir(self):
         # Topbar
-        self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=44, corner_radius=0)
+        self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=ALTURA_TOPBAR, corner_radius=0)
         self._topbar.pack(fill="x")
         self._topbar.pack_propagate(False)
         ctk.CTkLabel(self._topbar, text="Configuração de estoque mínimo",
-                     font=ctk.CTkFont(size=13, weight="bold"),
+                     font=fonte(FONTE_TITULO, negrito=True),
                      text_color=COR_AZUL).pack(side="left", padx=16, pady=0)
         ctk.CTkButton(self._topbar, text="Atualizar", width=90, height=28,
-                      fg_color=COR_BRANCO, text_color="#161614",
+                      fg_color=COR_BRANCO, text_color=COR_TEXTO_FORTE,
                       border_width=1, border_color=COR_CINZA_B,
-                      hover_color=COR_CINZA_E, font=ctk.CTkFont(size=11),
+                      hover_color=COR_CINZA_E, font=fonte(FONTE_CORPO),
                       command=self._carregar).pack(side="right", padx=16, pady=8)
 
         self._banner = FeedbackBanner(self)
@@ -69,7 +71,7 @@ class TelaEstoqueMinimo(ctk.CTkFrame):
 
 
         ctk.CTkButton(self._topbar, text="Limpar", width=70, height=32,
-                      fg_color=COR_BRANCO, text_color="#161614",
+                      fg_color=COR_BRANCO, text_color=COR_TEXTO_FORTE,
                       border_width=1, border_color=COR_CINZA_B,
                       hover_color=COR_CINZA_E,
                       command=self._limpar_filtros).pack(side="left", padx=16, pady=8)
@@ -80,8 +82,8 @@ class TelaEstoqueMinimo(ctk.CTkFrame):
         hdr.pack(fill="x", padx=16, pady=(10, 0))
         hdr.grid_columnconfigure(2, weight=1)
         for col, (txt, largura) in enumerate(_COLUNAS):           
-            ctk.CTkLabel(hdr, text=txt.upper(), text_color="#888780",
-                         font=ctk.CTkFont(size=10, weight="bold"),
+            ctk.CTkLabel(hdr, text=txt.upper(), text_color=COR_TEXTO_AUX,
+                         font=fonte(FONTE_ROTULO, negrito=True),
                          width=largura, anchor="w").grid(
                 row=0, column=col, padx=6, pady=6, sticky="w")
             
@@ -98,7 +100,7 @@ class TelaEstoqueMinimo(ctk.CTkFrame):
         ctk.CTkLabel(rod,
                      text="Valor 0 = sem controle de mínimo para este produto (RN-04)."
                           " Alterações registradas em log com usuário e data/hora (RNF-06).",
-                     text_color="#888780", font=ctk.CTkFont(size=10)).pack(
+                     text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX)).pack(
             side="left", padx=10)
 
     # ── Dados ─────────────────────────────────────────────────────────────────
@@ -149,8 +151,8 @@ class TelaEstoqueMinimo(ctk.CTkFrame):
 
         if not dados:
             ctk.CTkLabel(self._scroll, text="Nenhum produto encontrado.",
-                         text_color="#888780",
-                         font=ctk.CTkFont(size=12)).pack(pady=24)
+                         text_color=COR_TEXTO_AUX,
+                         font=fonte(FONTE_CORPO)).pack(pady=24)
             return
 
         for i, d in enumerate(dados):
@@ -160,13 +162,13 @@ class TelaEstoqueMinimo(ctk.CTkFrame):
 
             row.grid_columnconfigure(3, weight=1)
             # Nome do produto
-            ctk.CTkLabel(row, text=d["nome"][:28], text_color="#3d3d3a",
-                         font=ctk.CTkFont(size=11), width=220,
+            ctk.CTkLabel(row, text=d["nome"][:28], text_color=COR_TEXTO,
+                         font=fonte(FONTE_AUX), width=220,
                          anchor="w").grid(row=0, column=0, padx=6, pady=7, sticky="w")
 
             # Saldo atual
-            ctk.CTkLabel(row, text=str(d["saldo"]), text_color="#3d3d3a",
-                         font=ctk.CTkFont(size=11, weight="bold"), width=90,
+            ctk.CTkLabel(row, text=str(d["saldo"]), text_color=COR_TEXTO,
+                         font=fonte(FONTE_ROTULO, negrito=True), width=90,
                          anchor="center").grid(row=0, column=2, padx=6, pady=7, sticky="w")
 
             # Campo de edição do mínimo — pré-preenchido
@@ -176,10 +178,10 @@ class TelaEstoqueMinimo(ctk.CTkFrame):
 
             # Badge de situação calculada em tempo real
             situacao = _situacao_minimo(d["saldo"], d["estoque_minimo"])
-            fg_s, tc_s = _SITUACAO_COR.get(situacao, ("#F1EFE8", "#5F5E5A"))
+            fg_s, tc_s = _SITUACAO_COR.get(situacao, (COR_NEUTRO_BG, COR_TEXTO_SEC))
             ctk.CTkLabel(row, text=situacao,
                          fg_color=fg_s, text_color=tc_s,
-                         font=ctk.CTkFont(size=9, weight="bold"),
+                         font=fonte(FONTE_ROTULO, negrito=True),
                          corner_radius=6, padx=6, pady=2, width=120).grid(
                 row=0, column=4, padx=6, pady=7, sticky="w")
 
@@ -187,8 +189,8 @@ class TelaEstoqueMinimo(ctk.CTkFrame):
             pid = d["id"]
             ctk.CTkButton(
                 row, text="Salvar", width=64, height=26,
-                fg_color=COR_AZUL_M, hover_color="#1a5276",
-                font=ctk.CTkFont(size=11),
+                fg_color=COR_AZUL_M, text_color=COR_BRANCO, hover_color=COR_AZUL_H,
+                font=fonte(FONTE_CORPO),
                 command=lambda p=pid, e=entry_min: self._salvar_linha(p, e),
             ).grid(row=0, column=5, padx=6, pady=7, sticky="e")
 

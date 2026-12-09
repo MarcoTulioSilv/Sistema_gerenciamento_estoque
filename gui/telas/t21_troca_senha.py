@@ -12,7 +12,9 @@ from Modulo_05_admin import UsuarioService
 logger= logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    COR_AZUL, COR_AZUL_M, COR_CINZA_E, COR_CINZA_B, COR_ERRO, COR_BRANCO,
+    ALTURA_TOPBAR, COR_AZUL, COR_AZUL_H, COR_AZUL_M, COR_BRANCO, COR_CINZA_B, COR_CINZA_E,
+    COR_ERRO, COR_TEXTO, COR_TEXTO_AUX, COR_TEXTO_SEC, COR_VERDE, FONTE_AUX, FONTE_CORPO,
+    FONTE_ROTULO, FONTE_TITULO, fonte,
 )
 
 class TelaTrocaSenha(ctk.CTkFrame):
@@ -26,11 +28,11 @@ class TelaTrocaSenha(ctk.CTkFrame):
     
     def _construir(self):
         #topbar
-        topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=44, corner_radius=0)
+        topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=ALTURA_TOPBAR, corner_radius=0)
         topbar.pack(fill="x")
         topbar.pack_propagate(False)
         ctk.CTkLabel(topbar, text="Trocar minha senha",
-                     font=ctk.CTkFont(size=13, weight="bold"),
+                     font=fonte(FONTE_TITULO, negrito=True),
                      text_color=COR_AZUL).pack(side="left", padx=16, pady=10)
         #Card central
         card = ctk.CTkFrame(self, fg_color=COR_BRANCO, corner_radius=10,
@@ -38,14 +40,14 @@ class TelaTrocaSenha(ctk.CTkFrame):
         card.pack(pady=32, padx=32, anchor="nw")
 
         ctk.CTkLabel(card, text="Alteração de senha",
-                     font=ctk.CTkFont(size=13, weight="bold"),
+                     font=fonte(FONTE_CORPO, negrito=True),
                      text_color=COR_AZUL).pack(anchor="w", padx=16, pady=(14, 0))
         ctk.CTkFrame(card, fg_color=COR_CINZA_B, height=1).pack(fill="x", padx=16, pady=(8, 14))
 
         # Campos
         def campo(parent, label, show=""):
-            ctk.CTkLabel(parent, text=label, text_color="#5F5E5A",
-                         font=ctk.CTkFont(size=11, weight="bold"),
+            ctk.CTkLabel(parent, text=label, text_color=COR_TEXTO_SEC,
+                         font=fonte(FONTE_ROTULO, negrito=True),
                          anchor="w").pack(fill="x", padx=16, pady=(0, 3))
             entry = ctk.CTkEntry(parent, show=show, width=400, height=36, corner_radius=6)
             entry.pack(padx=16, pady=(0, 12))
@@ -55,24 +57,24 @@ class TelaTrocaSenha(ctk.CTkFrame):
         self._entry_conf= campo(card,"Confirmar nova senha *", show="*")
 
         ctk.CTkLabel(card, text="Mínimo 8 caracteres.",
-                     text_color="#AAAAAA",
-                     font=ctk.CTkFont(size=10)).pack(anchor="w", padx=16)
+                     text_color=COR_TEXTO_AUX,
+                     font=fonte(FONTE_AUX)).pack(anchor="w", padx=16)
         
         #Mensagem de feedback
         self._lbl_msg=ctk.CTkLabel(card, text="",text_color=COR_ERRO,
-                                   font=ctk.CTkFont(size=11),wraplength=400)
+                                   font=fonte(FONTE_AUX),wraplength=400)
         self._lbl_msg.pack(padx=15, pady=(8,0))
         
         #botões
         row_btns= ctk.CTkFrame(card,fg_color="transparent")
         row_btns.pack(anchor="e", padx=16, pady=14)
         ctk.CTkButton(row_btns,text="Cancelar", width=100, height=34,
-                      fg_color=COR_BRANCO, text_color="#3d3d3a",
+                      fg_color=COR_BRANCO, text_color=COR_TEXTO,
                       border_width=1, border_color= COR_CINZA_B,
                       hover_color=COR_CINZA_E,
                       command=self._cancelar).pack(side="left", padx=(0, 8))
         ctk.CTkButton(row_btns, text="Salvar nova senha", width=160, height=34,
-                      fg_color=COR_AZUL_M, hover_color="#1a5276",
+                      fg_color=COR_AZUL_M, text_color=COR_BRANCO, hover_color=COR_AZUL_H,
                       command=self._salvar).pack(side="left")
     
     def _salvar(self):
@@ -124,5 +126,5 @@ class TelaTrocaSenha(ctk.CTkFrame):
         self._msg("")
     
     def _msg(self, texto: str,erro:bool=True):
-        cor= COR_ERRO if erro else "#1D9E75"
+        cor= COR_ERRO if erro else COR_VERDE
         self._lbl_msg.configure(text=texto, text_color= cor)

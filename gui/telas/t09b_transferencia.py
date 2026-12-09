@@ -24,7 +24,7 @@ import logging
 from datetime import date
 
 import customtkinter as ctk
-from gui.componentes.form_widgets import Campo, CampoBarras, CampoNome, SecaoFormulario, FeedbackBanner
+from gui.componentes.form_widgets import Campo, CampoBarras, CampoNome, SecaoFormulario, FeedbackBanner, botao_voltar_se_houver
 
 from Modulo_02_estoque import EstoqueService, LoteRepo, ProdutoRepo, PlanoManual, ItemPlanoManual
 from Modulo_06_dados import CentroAlocacaoEnum
@@ -32,11 +32,11 @@ from Modulo_06_dados import CentroAlocacaoEnum
 logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    COR_AZUL, COR_AZUL_M, COR_CINZA_E, COR_CINZA_B, COR_BRANCO, COR_VERM,
+    ALTURA_TOPBAR, COR_AZUL, COR_AZUL_H, COR_AZUL_M, COR_BRANCO, COR_CINZA_B, COR_CINZA_E,
+    COR_TEXTO, COR_TEXTO_AUX, COR_VERDE_BG, COR_VERDE_BORDA, COR_VERDE_E, COR_VERDE_EH,
+    COR_VERDE_T, FONTE_AUX, FONTE_CORPO, FONTE_ROTULO, FONTE_TITULO, fonte,
 )
 
-COR_VERDE_BG = "#E1F5EE"
-COR_VERDE_T  = "#0F6E56"
 
 _PLACEHOLDER_DESTINO = "— selecione —"
 
@@ -48,6 +48,9 @@ _LABEL_CENTRO: dict[str, str] = {v: k for k, v in _CENTROS.items()}
 
 class TelaTransferencia(ctk.CTkFrame):
     """T-09b — transferência multi-lote entre centros de alocação."""
+
+    # Esc/Voltar pergunta antes de descartar dados digitados (ver SCEApp.voltar).
+    PROTEGER_FORMULARIO = True
 
     def __init__(self, master, usuario, on_navigate, produto_id: int | None = None,
                 centro_origem: str | None = None):
@@ -69,12 +72,13 @@ class TelaTransferencia(ctk.CTkFrame):
     # ══════════════════════════════════════════════════════════════════════════
 
     def _construir(self):
-        topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=60, corner_radius=0)
+        topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=ALTURA_TOPBAR, corner_radius=0)
         topbar.pack(fill="x")
         topbar.pack_propagate(False)
+        botao_voltar_se_houver(topbar, self._on_navigate)
         ctk.CTkLabel(topbar, text="Transferência entre Centros",
-                     font=ctk.CTkFont(size=25, weight="bold"),
-                     text_color=COR_AZUL).pack( padx=16, pady=10)
+                     font=fonte(FONTE_TITULO, negrito=True),
+                     text_color=COR_AZUL).pack(side="left", padx=16)
 
         self._banner = FeedbackBanner(self)
         self._banner.pack(fill="x", padx=16)
@@ -90,12 +94,12 @@ class TelaTransferencia(ctk.CTkFrame):
         row_c.pack(fill="x", padx=14, pady=(4, 12))
 
         ctk.CTkLabel(row_c, text="Centro de Retirada",
-                     font=ctk.CTkFont(size=12), text_color="#3d3d3a").pack(side="left", padx=(0, 12))
+                     font=fonte(FONTE_CORPO), text_color=COR_TEXTO).pack(side="left", padx=(0, 12))
 
         self._opt_centro = ctk.CTkOptionMenu(
             row_c, values=list(_CENTROS.values()),
             width=160, height=32, corner_radius=6,
-            fg_color=COR_BRANCO, button_color=COR_AZUL_M, text_color="#3d3d3a",
+            fg_color=COR_BRANCO, button_color=COR_AZUL_M, text_color=COR_TEXTO,
             command=self._ao_escolher_centro,
         )
         self._opt_centro.pack(side="left")
@@ -118,10 +122,10 @@ class TelaTransferencia(ctk.CTkFrame):
 
         self._frame_produto = ctk.CTkFrame(
             self._sec_produto, fg_color=COR_VERDE_BG,
-            corner_radius=6, border_width=1, border_color="#97C459")
+            corner_radius=6, border_width=1, border_color=COR_VERDE_BORDA)
         self._lbl_produto = ctk.CTkLabel(
             self._frame_produto, text="", text_color=COR_VERDE_T,
-            font=ctk.CTkFont(size=12), justify="left", anchor="w")
+            font=fonte(FONTE_CORPO), justify="left", anchor="w")
         self._lbl_produto.pack(fill="x", padx=12, pady=8)
 
         # Seleção manual de lotes/quantidades (revelada junto do passo 3)
@@ -135,12 +139,12 @@ class TelaTransferencia(ctk.CTkFrame):
         row_d.pack(fill="x", padx=14, pady=(4, 12))
 
         ctk.CTkLabel(row_d, text="Transferir para qual centro:",
-                     font=ctk.CTkFont(size=12), text_color="#3d3d3a").pack(side="left", padx=(0, 12))
+                     font=fonte(FONTE_CORPO), text_color=COR_TEXTO).pack(side="left", padx=(0, 12))
 
         self._opt_centro_dest = ctk.CTkOptionMenu(
             row_d, values=[_PLACEHOLDER_DESTINO],
             width=180, height=32, corner_radius=6,
-            fg_color=COR_BRANCO, button_color=COR_AZUL_M, text_color="#3d3d3a")
+            fg_color=COR_BRANCO, button_color=COR_AZUL_M, text_color=COR_TEXTO)
         self._opt_centro_dest.pack(side="left")
 
         # ── Observações ──────────────────────────────────────────────────────
@@ -152,7 +156,7 @@ class TelaTransferencia(ctk.CTkFrame):
         self._campo_obs.pack(fill="x", padx=14, pady=(0, 6))
         ctk.CTkLabel(self._sec_obs,
                      text="Quando preenchido, aparece em todos os registros desta transferência.",
-                     text_color="#888780", font=ctk.CTkFont(size=10)).pack(anchor="w", pady=(0, 12))
+                     text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX)).pack(anchor="w", pady=(0, 12))
 
         # ── Botões ───────────────────────────────────────────────────────────
         self._row_btns = ctk.CTkFrame(self.scroll, fg_color="transparent")
@@ -160,15 +164,15 @@ class TelaTransferencia(ctk.CTkFrame):
         ctk.CTkButton(
             self._row_btns, text="Cancelar",
             width=100, height=36,
-            fg_color=COR_BRANCO, text_color="#3d3d3a",
+            fg_color=COR_BRANCO, text_color=COR_TEXTO,
             border_width=1, border_color=COR_CINZA_B, hover_color=COR_CINZA_E,
-            command=lambda: self._on_navigate("produtos"),
+            command=lambda: self._on_navigate("voltar", "produtos"),
         ).pack(side="left", padx=(0, 8))
 
         self._btn_confirmar = ctk.CTkButton(
             self._row_btns, text="Confirmar transferência",
             width=200, height=36,
-            fg_color="#1D9E75", hover_color="#0F6E56",
+            fg_color=COR_VERDE_E, text_color=COR_BRANCO, hover_color=COR_VERDE_EH,
             state="disabled",
             command=self._confirmar)
         self._btn_confirmar.pack(side="left")
@@ -279,7 +283,7 @@ class TelaTransferencia(ctk.CTkFrame):
 
         if not lotes_disponiveis:
             ctk.CTkLabel(self._frame_plano, text="Nenhum lote com saldo disponível neste centro.",
-                        text_color="#888780", font=ctk.CTkFont(size=12)).pack(pady=16)
+                        text_color=COR_TEXTO_AUX, font=fonte(FONTE_CORPO)).pack(pady=16)
             self._btn_confirmar.configure(state="disabled")
             self._sec_plano.pack(fill="x", padx=16, pady=(10, 0))
             self._sec_destino.pack_forget()
@@ -288,7 +292,7 @@ class TelaTransferencia(ctk.CTkFrame):
             return
 
         ctk.CTkLabel(self._frame_plano, text="Marque os lotes que deseja transferir e informe a quantidade:",
-                    font=ctk.CTkFont(size=12, weight="bold"), text_color=COR_AZUL,
+                    font=fonte(FONTE_ROTULO, negrito=True), text_color=COR_AZUL,
                     anchor="w").pack(fill="x", padx=10, pady=(8, 6))
 
         for lote in lotes_disponiveis:
@@ -298,14 +302,14 @@ class TelaTransferencia(ctk.CTkFrame):
 
             var_check = ctk.BooleanVar(value=False)
             chk = ctk.CTkCheckBox(linha, text="", variable=var_check, width=24,
-                                  fg_color=COR_AZUL_M, hover_color="#1a5276")
+                                  fg_color=COR_AZUL_M, hover_color=COR_AZUL_H)
             chk.grid(row=0, column=0, padx=(10, 0), pady=10, sticky="w")
 
             venc_str = lote.data_vencimento.strftime('%d/%m/%Y') if lote.data_vencimento else "Uso Contínuo"
             dados = [
                 (f"Lote: {lote.num_lote or 'S/L'}", 100, COR_AZUL, True),
-                (f"Validade: {venc_str}", 150, "#4B4A47", True),
-                (f"Saldo Atual: {lote.quantidade_atual}", 120, "#3d3d3a", False),
+                (f"Validade: {venc_str}", 150, COR_TEXTO, True),
+                (f"Saldo Atual: {lote.quantidade_atual}", 120, COR_TEXTO, False),
             ]
 
             acao_clique = lambda e, c=chk: c.toggle()
@@ -313,12 +317,12 @@ class TelaTransferencia(ctk.CTkFrame):
 
             for col, (txt, w, cor, bold) in enumerate(dados, start=1):
                 lbl = ctk.CTkLabel(linha, text=txt, width=w, anchor="w",
-                                   font=ctk.CTkFont(size=11, weight="bold" if bold else "normal"), text_color=cor)
+                                   font=fonte(FONTE_ROTULO, negrito=(bold)), text_color=cor)
                 lbl.grid(row=0, column=col, padx=6, pady=10, sticky="w")
                 lbl.bind("<Button-1>", acao_clique)
 
             lbl_qtd = ctk.CTkLabel(linha, text="Quantidade a transferir:",
-                                   font=ctk.CTkFont(size=11, weight="bold"), text_color="#3d3d3a")
+                                   font=fonte(FONTE_ROTULO, negrito=True), text_color=COR_TEXTO)
             lbl_qtd.grid(row=0, column=4, padx=(10, 2), pady=10, sticky="e")
             lbl_qtd.bind("<Button-1>", acao_clique)
 

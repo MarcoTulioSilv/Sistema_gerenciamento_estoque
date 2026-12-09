@@ -12,8 +12,9 @@ from Modulo_02_estoque import EstoqueService
 logger= logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    COR_AZUL, COR_AZUL_M, COR_AZUL_L, COR_CINZA_E, COR_CINZA_B,
-    COR_VERDE, COR_AMBER, COR_VERM, COR_BRANCO,
+    ALTURA_TOPBAR, COR_AMBER, COR_AZUL, COR_BRANCO, COR_CINZA_B, COR_CINZA_E, COR_TEXTO,
+    COR_TEXTO_AUX, COR_VERDE, COR_VERM, COR_VERM_BG, COR_VERM_BORDA, COR_VERM_H, FONTE_AUX,
+    FONTE_CORPO, FONTE_DESTAQUE, FONTE_ROTULO, FONTE_SECAO, FONTE_TITULO, fonte,
 )
 
 def _consultar_kpis()->dict:
@@ -80,28 +81,28 @@ class TelaInicio(ctk.CTkFrame):
     
     def _construir(self):
         #Topbar
-        topbar= ctk.CTkFrame(self,fg_color=COR_BRANCO, height=44, corner_radius=0)
+        topbar= ctk.CTkFrame(self,fg_color=COR_BRANCO, height=ALTURA_TOPBAR, corner_radius=0)
         topbar.pack(fill="x")
         topbar.pack_propagate(False)
         ctk.CTkLabel(topbar, text="Painel de situação",
-                     font=ctk.CTkFont(size=13, weight="bold"),
+                     font=fonte(FONTE_TITULO, negrito=True),
                      text_color= COR_AZUL).pack(side="left", padx=16, pady=10)
-        self._lbl_ts = ctk.CTkLabel(topbar, text="", text_color="#888780", 
-                                         font= ctk.CTkFont(size=11))
+        self._lbl_ts = ctk.CTkLabel(topbar, text="", text_color=COR_TEXTO_AUX, 
+                                         font= fonte(FONTE_AUX))
         self._lbl_ts.pack(side="right", padx=16)
 
         #Banner de lotes vencidos(oculto por padrão)
-        self._banner= ctk.CTkFrame(self, fg_color="#FCEBEB", corner_radius=6,
-                               border_width=1, border_color="#F09595")
+        self._banner= ctk.CTkFrame(self, fg_color=COR_VERM_BG, corner_radius=6,
+                               border_width=1, border_color=COR_VERM_BORDA)
         self._lbl_banner= ctk.CTkLabel(
             self._banner, text="", text_color=COR_VERM,
-            font=ctk.CTkFont(size=12), wraplength=800,justify="left"
+            font=fonte(FONTE_CORPO), wraplength=800,justify="left"
         )
         self._lbl_banner.pack(side="left",padx=14,pady=8)
         self._btn_detalhes=ctk.CTkButton(
             self._banner,text="Ver Detalhes", width=110, height=31,
-            fg_color=COR_VERM,text_color="#FFFFFF",
-            hover_color=COR_VERDE,font= ctk.CTkFont(size=11, weight="bold"),
+            fg_color=COR_VERM,text_color=COR_BRANCO,
+            hover_color=COR_VERDE,font= fonte(FONTE_CORPO, negrito=True),
             command= self._mostrar_detalhes_vencidos
         )
         self._btn_detalhes.pack(side="right", padx=10)
@@ -125,13 +126,13 @@ class TelaInicio(ctk.CTkFrame):
                                corner_radius=8,border_width= 1, border_color=COR_CINZA_B)
             card.grid(row=0,column=col,padx=(0 if col==0 else 8,0), pady=0, sticky="ew")
             ctk.CTkLabel(card, text=titulo.upper(),
-                         text_color="#888780",
-                         font=ctk.CTkFont(size=9,weight="bold")).pack(anchor="w",padx=14,pady=(12,0))
+                         text_color=COR_TEXTO_AUX,
+                         font=fonte(FONTE_ROTULO, negrito=True)).pack(anchor="w",padx=14,pady=(12,0))
             lbl_val= ctk.CTkLabel(card, text="—",text_color=cor,
-                                  font=ctk.CTkFont(size=28,weight="bold"))
+                                  font=fonte(FONTE_DESTAQUE, negrito=True))
             lbl_val.pack(anchor="w",padx=14)
-            ctk.CTkLabel(card,text=sub,text_color="#888780",
-                         font=ctk.CTkFont(size=11)).pack(anchor="w",padx=14,pady=(0,12))
+            ctk.CTkLabel(card,text=sub,text_color=COR_TEXTO_AUX,
+                         font=fonte(FONTE_AUX)).pack(anchor="w",padx=14,pady=(0,12))
             self._cards[chave]=lbl_val
 
         #Tabela vencimentos próximos
@@ -139,11 +140,11 @@ class TelaInicio(ctk.CTkFrame):
                                 border_width=1,border_color=COR_CINZA_B)
         frame_tab.pack(fill="both", expand=True, padx=16,pady=12)
         ctk.CTkLabel(frame_tab,text="Lotes a vencer em 15 dias",
-                     font=ctk.CTkFont(size=12,weight="bold"),
+                     font=fonte(FONTE_ROTULO, negrito=True),
                      text_color=COR_AZUL).pack(anchor="w",padx=14,pady=(10,4))
         self._lbl_tabela_15= ctk.CTkLabel(
-            frame_tab,text="Carregando...",text_color="#888780",
-            font=ctk.CTkFont(size=12), justify="left"
+            frame_tab,text="Carregando...",text_color=COR_TEXTO_AUX,
+            font=fonte(FONTE_CORPO), justify="left"
         )
         self._lbl_tabela_15.pack(anchor="w",padx=14,pady=(0,12))
 
@@ -221,12 +222,12 @@ class TelaInicio(ctk.CTkFrame):
         ctk.CTkLabel(
             popup, 
             text="Os seguintes lotes já passaram da data de validade:", 
-            font=ctk.CTkFont(size=14, weight="bold"),
-            text_color="#A32D2D" # COR_VERM
+            font=fonte(FONTE_SECAO, negrito=True),
+            text_color=COR_VERM # COR_VERM
         ).pack(pady=(20, 10), padx=20, anchor="w")
         
         # 3. Caixa de texto com scroll (melhor para listas extensas)
-        txt_box = ctk.CTkTextbox(popup, width=510, height=200, fg_color="#F2F1ED")
+        txt_box = ctk.CTkTextbox(popup, width=510, height=200, fg_color=COR_CINZA_E)
         txt_box.pack(pady=10, padx=20, fill="both", expand=True)
         txt_box.insert("1.0", f"{detalhes}\n\nFavor realizar a retirada de estoque.")
         txt_box.configure(state="disabled") # Bloqueia edição pelo usuário
@@ -242,7 +243,7 @@ class TelaInicio(ctk.CTkFrame):
             width=100, height=32,
             fg_color="transparent", 
             border_width=1,
-            text_color="#3d3d3a",
+            text_color=COR_TEXTO,
             command=popup.destroy
         ).pack(side="right", padx=20)
         
@@ -256,9 +257,9 @@ class TelaInicio(ctk.CTkFrame):
             frame_botoes, 
             text="Dar baixa", 
             width=120, height=32,
-            fg_color="#A32D2D", # COR_VERM
-            hover_color="#7a1f1f",
-            font=ctk.CTkFont(size=12, weight="bold"),
+            fg_color=COR_VERM, text_color=COR_BRANCO, # COR_VERM
+            hover_color=COR_VERM_H,
+            font=fonte(FONTE_CORPO, negrito=True),
             command=_acao_dar_baixa
         ).pack(side="right", padx=(0, 10))
 

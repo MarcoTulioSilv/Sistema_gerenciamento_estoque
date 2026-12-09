@@ -10,7 +10,7 @@ from datetime import date, datetime
 from tkinter import ttk, filedialog, messagebox
 import customtkinter as ctk
 from fuso_horario import formatar
-from gui.componentes.form_widgets import FeedbackBanner
+from gui.componentes.form_widgets import FeedbackBanner, botao_voltar_se_houver
 from gui.componentes.filtro_multiselect import FiltroMultiSelect
 from Modulo_03_relatorios import RelatorioService
 
@@ -18,7 +18,10 @@ logger = logging.getLogger(__name__)
 
 # Paleta de Cores do Projeto
 from gui.componentes.tema import (
-    COR_AZUL, COR_AZUL_M, COR_CINZA_E, COR_CINZA_B, COR_BRANCO, COR_VERM, COR_VERDE,
+    ALTURA_TOPBAR, COR_AZUL, COR_AZUL_E, COR_AZUL_H, COR_AZUL_M, COR_BRANCO, COR_CINZA_B,
+    COR_CINZA_E, COR_TEXTO, COR_TEXTO_AUX, COR_TEXTO_FORTE, COR_TEXTO_SEC, COR_VERDE_E,
+    COR_VERDE_EH, COR_VERM, COR_VERM_BG, COR_VERM_BORDA, FONTE_AUX, FONTE_CORPO, FONTE_ROTULO,
+    FONTE_SECAO, FONTE_TITULO, fonte,
 )
 
 
@@ -39,7 +42,7 @@ class TelaCentralRelatorios(ctk.CTkFrame):
         style.theme_use("default")
         style.configure("Relatorio.Treeview",
                         background=COR_BRANCO,
-                        foreground="#3d3d3a",
+                        foreground=COR_TEXTO,
                         rowheight=26,
                         fieldbackground=COR_BRANCO,
                         bordercolor=COR_CINZA_B,
@@ -58,13 +61,14 @@ class TelaCentralRelatorios(ctk.CTkFrame):
 
     def _construir(self):
         # Topbar fixa
-        self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=44, corner_radius=0)
+        self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=ALTURA_TOPBAR, corner_radius=0)
         self._topbar.pack(fill="x")
         self._topbar.pack_propagate(False)
+        botao_voltar_se_houver(self._topbar, self._on_navigate)
         
         self._lbl_titulo_topbar = ctk.CTkLabel(
             self._topbar, text="Central de relatórios",
-            font=ctk.CTkFont(size=13, weight="bold"), text_color=COR_AZUL
+            font=fonte(FONTE_TITULO, negrito=True), text_color=COR_AZUL
         )
         self._lbl_titulo_topbar.pack(side="left", padx=16)
 
@@ -114,11 +118,11 @@ class TelaCentralRelatorios(ctk.CTkFrame):
 
         per_frame = ctk.CTkFrame(self._card_mov, fg_color="transparent")
         per_frame.pack(fill="x", padx=14, pady=(0, 6))
-        ctk.CTkLabel(per_frame, text="De:", text_color="#5F5E5A", font=ctk.CTkFont(size=11)).pack(side="left")
+        ctk.CTkLabel(per_frame, text="De:", text_color=COR_TEXTO_SEC, font=fonte(FONTE_AUX)).pack(side="left")
         self._dt_ini = ctk.CTkEntry(per_frame, placeholder_text="DD/MM/AAAA", width=100, height=28, corner_radius=6)
         self._dt_ini.pack(side="left", padx=(4, 8))
         self._dt_ini.insert(0, _primeiro_do_mes())
-        ctk.CTkLabel(per_frame, text="Até:", text_color="#5F5E5A", font=ctk.CTkFont(size=11)).pack(side="left")
+        ctk.CTkLabel(per_frame, text="Até:", text_color=COR_TEXTO_SEC, font=fonte(FONTE_AUX)).pack(side="left")
         self._dt_fim = ctk.CTkEntry(per_frame, placeholder_text="DD/MM/AAAA", width=100, height=28, corner_radius=6)
         self._dt_fim.pack(side="left", padx=4)
         self._dt_fim.insert(0, date.today().strftime("%d/%m/%Y"))
@@ -197,21 +201,21 @@ class TelaCentralRelatorios(ctk.CTkFrame):
 
         per_frame_consumo = ctk.CTkFrame(self._card_consumo, fg_color="transparent")
         per_frame_consumo.pack(fill="x", padx=14, pady=(0, 6))
-        ctk.CTkLabel(per_frame_consumo, text="Período:", text_color="#5F5E5A",
-                     font=ctk.CTkFont(size=11)).pack(side="left")
+        ctk.CTkLabel(per_frame_consumo, text="Período:", text_color=COR_TEXTO_SEC,
+                     font=fonte(FONTE_AUX)).pack(side="left")
         self._opt_periodo_consumo = ctk.CTkOptionMenu(
             per_frame_consumo, values=["3 meses", "6 meses"],
             width=130, height=28, corner_radius=6,
-            fg_color=COR_BRANCO, button_color=COR_AZUL_M, text_color="#161614",
+            fg_color=COR_BRANCO, button_color=COR_AZUL_M, text_color=COR_TEXTO_FORTE,
         )
         self._opt_periodo_consumo.set("3 meses")
         self._opt_periodo_consumo.pack(side="left", padx=(6, 0))
 
         ctk.CTkButton(
             per_frame_consumo, text="⚙ Gerenciar Grupos", width=150, height=28,
-            fg_color=COR_BRANCO, text_color="#161614",
+            fg_color=COR_BRANCO, text_color=COR_TEXTO_FORTE,
             border_width=1, border_color=COR_CINZA_B, hover_color=COR_CINZA_E,
-            font=ctk.CTkFont(size=11),
+            font=fonte(FONTE_CORPO),
             command=self._abrir_gerenciar_grupos,
         ).pack(side="left", padx=(10, 0))
 
@@ -269,7 +273,7 @@ class TelaCentralRelatorios(ctk.CTkFrame):
         na mesma ordem de `filtros_config`.
         """
         self._limpar_container()
-        self._lbl_titulo_topbar.configure(text=f"Central de relatórios → {titulo_relatorio}")
+        self._lbl_titulo_topbar.configure(text=f"Central de relatórios › {titulo_relatorio}")
         self._func_mapear_usuarios = func_mapear_usuarios
         self._usuario_nome_para_id = {}
 
@@ -280,12 +284,12 @@ class TelaCentralRelatorios(ctk.CTkFrame):
 
         ctk.CTkButton(
             toolbar, text="⬅ Voltar aos Relatórios", width=160, height=32,
-            fg_color="#5F5E5A", hover_color="#3d3d3a", command=self._renderizar_cards
+            fg_color=COR_TEXTO_SEC, hover_color=COR_TEXTO, command=self._renderizar_cards
         ).pack(side="left", padx=12, pady=9)
 
         btn_enviar = ctk.CTkButton(
             toolbar, text="✉️ Enviar por E-mail (XLSX)", width=180, height=32,
-            fg_color=COR_VERDE, hover_color="#147556",
+            fg_color=COR_VERDE_E, text_color=COR_BRANCO, hover_color=COR_VERDE_EH,
             command=lambda: self._disparar_envio_email(
                 lambda: servico_enviar(*args_base, *self._filtros_atuais(), self._termo_busca_atual()))
         )
@@ -294,7 +298,7 @@ class TelaCentralRelatorios(ctk.CTkFrame):
         if servico_gerar is not None:
             btn_baixar = ctk.CTkButton(
                 toolbar, text="💾 Baixar (XLSX)", width=150, height=32,
-                fg_color=COR_AZUL, hover_color="#163a5c",
+                fg_color=COR_AZUL, text_color=COR_BRANCO, hover_color=COR_AZUL_E,
                 command=lambda: self._disparar_download(
                     lambda: servico_gerar(*args_base, *self._filtros_atuais(), self._termo_busca_atual()),
                     titulo_relatorio)
@@ -303,7 +307,7 @@ class TelaCentralRelatorios(ctk.CTkFrame):
 
         btn_copiar = ctk.CTkButton(
             toolbar, text="📋 Copiar Dados (Excel)", width=160, height=32,
-            fg_color=COR_AZUL_M, hover_color="#1a5276",
+            fg_color=COR_AZUL_M, text_color=COR_BRANCO, hover_color=COR_AZUL_H,
             command=lambda: self._copiar_para_area_de_transferencia()
         )
         btn_copiar.pack(side="right", padx=(0, 6), pady=9)
@@ -315,7 +319,7 @@ class TelaCentralRelatorios(ctk.CTkFrame):
 
         self._entry_busca = ctk.CTkEntry(
             frame_filtros, placeholder_text="🔍 Pesquisar (Produto, Lote, NF, Data...)",
-            height=32, corner_radius=6, fg_color=COR_CINZA_E, border_color=COR_CINZA_B, text_color="#3d3d3a"
+            height=32, corner_radius=6, fg_color=COR_CINZA_E, border_color=COR_CINZA_B, text_color=COR_TEXTO
         )
         self._entry_busca.pack(side="left", fill="x", expand=True, padx=(12, 8), pady=10)
         self._entry_busca.bind("<KeyRelease>", lambda e: self._aplicar_filtros())
@@ -331,7 +335,7 @@ class TelaCentralRelatorios(ctk.CTkFrame):
 
         btn_limpar = ctk.CTkButton(
             frame_filtros, text="✖ Limpar", width=80, height=32,
-            fg_color="#F09595", hover_color=COR_VERM, text_color=COR_BRANCO,
+            fg_color=COR_VERM_BORDA, hover_color=COR_VERM, text_color=COR_BRANCO,
             command=self._limpar_filtros_ui
         )
         btn_limpar.pack(side="right", padx=(4, 12), pady=10)
@@ -364,8 +368,8 @@ class TelaCentralRelatorios(ctk.CTkFrame):
 
         # Label de Estado Vazio (Invisível por padrão)
         self._lbl_vazio = ctk.CTkLabel(
-            frame_tabela, text="", font=ctk.CTkFont(size=14, weight="bold"),
-            text_color="#5F5E5A", justify="center"
+            frame_tabela, text="", font=fonte(FONTE_SECAO, negrito=True),
+            text_color=COR_TEXTO_SEC, justify="center"
         )
         self._lbl_vazio.bind("<Button-1>", lambda e: self._deselecionar_tabela())
 
@@ -513,7 +517,7 @@ class TelaCentralRelatorios(ctk.CTkFrame):
 
         self._tree.tag_configure("par", background=COR_BRANCO)
         self._tree.tag_configure("impar", background=COR_CINZA_E)
-        self._tree.tag_configure("critico", background="#FCEBEB", foreground=COR_VERM)
+        self._tree.tag_configure("critico", background=COR_VERM_BG, foreground=COR_VERM)
         
         total_orig = len(self._dados_originais)
         total_filt = len(dados)
@@ -599,14 +603,14 @@ class TelaCentralRelatorios(ctk.CTkFrame):
 
         ctk.CTkLabel(
             popup, text="Grupos de Consumo",
-            font=ctk.CTkFont(size=14, weight="bold"), text_color=COR_AZUL,
+            font=fonte(FONTE_SECAO, negrito=True), text_color=COR_AZUL,
         ).pack(pady=(16, 4), padx=20, anchor="w")
         ctk.CTkLabel(
             popup,
             text="Produtos que contenham TODAS as palavras-chave de um grupo\n"
                  "(sem diferenciar maiúsculas/minúsculas) aparecem somados nesse\n"
                  "grupo no relatório de consumo médio.",
-            text_color="#5F5E5A", font=ctk.CTkFont(size=11), justify="left",
+            text_color=COR_TEXTO_SEC, font=fonte(FONTE_AUX), justify="left",
         ).pack(padx=20, anchor="w")
 
         frame_lista = ctk.CTkScrollableFrame(popup, fg_color=COR_CINZA_E, height=240)
@@ -616,18 +620,18 @@ class TelaCentralRelatorios(ctk.CTkFrame):
                                    border_width=1, border_color=COR_CINZA_B)
         frame_form.pack(fill="x", padx=20, pady=(0, 10))
 
-        ctk.CTkLabel(frame_form, text="Nome do grupo:", text_color="#5F5E5A",
-                     font=ctk.CTkFont(size=11)).pack(anchor="w", padx=12, pady=(10, 0))
+        ctk.CTkLabel(frame_form, text="Nome do grupo:", text_color=COR_TEXTO_SEC,
+                     font=fonte(FONTE_AUX)).pack(anchor="w", padx=12, pady=(10, 0))
         entry_nome = ctk.CTkEntry(frame_form, height=30, corner_radius=6)
         entry_nome.pack(fill="x", padx=12, pady=(2, 8))
 
         ctk.CTkLabel(frame_form, text="Palavras-chave (separadas por vírgula):",
-                     text_color="#5F5E5A", font=ctk.CTkFont(size=11)).pack(anchor="w", padx=12)
+                     text_color=COR_TEXTO_SEC, font=fonte(FONTE_AUX)).pack(anchor="w", padx=12)
         entry_termos = ctk.CTkEntry(frame_form, height=30, corner_radius=6,
                                      placeholder_text="ex.: dip, 500mg")
         entry_termos.pack(fill="x", padx=12, pady=(2, 6))
 
-        lbl_erro = ctk.CTkLabel(frame_form, text="", text_color=COR_VERM, font=ctk.CTkFont(size=11))
+        lbl_erro = ctk.CTkLabel(frame_form, text="", text_color=COR_VERM, font=fonte(FONTE_AUX))
         lbl_erro.pack(anchor="w", padx=12)
 
         frame_botoes_form = ctk.CTkFrame(frame_form, fg_color="transparent")
@@ -636,12 +640,12 @@ class TelaCentralRelatorios(ctk.CTkFrame):
         estado = {"editando_id": None}
 
         btn_salvar = ctk.CTkButton(frame_botoes_form, text="+ Adicionar", width=120, height=30,
-                                    fg_color=COR_AZUL_M, hover_color="#1a5276")
+                                    fg_color=COR_AZUL_M, text_color=COR_BRANCO, hover_color=COR_AZUL_H)
         btn_salvar.pack(side="left")
 
         btn_cancelar_edicao = ctk.CTkButton(
             frame_botoes_form, text="Cancelar edição", width=120, height=30,
-            fg_color="#5F5E5A", hover_color="#3d3d3a",
+            fg_color=COR_TEXTO_SEC, hover_color=COR_TEXTO,
         )
 
         def _limpar_form():
@@ -665,7 +669,7 @@ class TelaCentralRelatorios(ctk.CTkFrame):
 
             if not grupos:
                 ctk.CTkLabel(frame_lista, text="Nenhum grupo cadastrado ainda.",
-                             text_color="#888780").pack(pady=10)
+                             text_color=COR_TEXTO_AUX).pack(pady=10)
                 return
 
             for g in grupos:
@@ -673,23 +677,23 @@ class TelaCentralRelatorios(ctk.CTkFrame):
                 row.pack(fill="x", pady=4, padx=2)
                 info = ctk.CTkFrame(row, fg_color="transparent")
                 info.pack(side="left", fill="x", expand=True, padx=10, pady=8)
-                ctk.CTkLabel(info, text=g.nome, font=ctk.CTkFont(size=12, weight="bold"),
-                             text_color="#161614", anchor="w").pack(anchor="w")
-                ctk.CTkLabel(info, text=g.termos_chave, font=ctk.CTkFont(size=10),
-                             text_color="#888780", anchor="w").pack(anchor="w")
+                ctk.CTkLabel(info, text=g.nome, font=fonte(FONTE_ROTULO, negrito=True),
+                             text_color=COR_TEXTO_FORTE, anchor="w").pack(anchor="w")
+                ctk.CTkLabel(info, text=g.termos_chave, font=fonte(FONTE_AUX),
+                             text_color=COR_TEXTO_AUX, anchor="w").pack(anchor="w")
 
                 ctk.CTkButton(
                     row, text="Editar", width=64, height=26,
-                    fg_color=COR_BRANCO, text_color="#161614", border_width=1,
+                    fg_color=COR_BRANCO, text_color=COR_TEXTO_FORTE, border_width=1,
                     border_color=COR_CINZA_B, hover_color=COR_CINZA_E,
-                    font=ctk.CTkFont(size=11),
+                    font=fonte(FONTE_CORPO),
                     command=lambda g=g: _carregar_para_edicao(g),
                 ).pack(side="right", padx=(0, 8), pady=8)
                 ctk.CTkButton(
                     row, text="Remover", width=70, height=26,
                     fg_color=COR_BRANCO, text_color=COR_VERM, border_width=1,
-                    border_color=COR_CINZA_B, hover_color="#FCEBEB",
-                    font=ctk.CTkFont(size=11),
+                    border_color=COR_CINZA_B, hover_color=COR_VERM_BG,
+                    font=fonte(FONTE_CORPO),
                     command=lambda g=g: _remover(g),
                 ).pack(side="right", padx=(0, 4), pady=8)
 
@@ -740,7 +744,7 @@ class TelaCentralRelatorios(ctk.CTkFrame):
 
         ctk.CTkButton(
             popup, text="Fechar", width=100, height=32,
-            fg_color="transparent", border_width=1, text_color="#3d3d3a",
+            fg_color="transparent", border_width=1, text_color=COR_TEXTO,
             command=popup.destroy,
         ).pack(pady=(0, 16))
 
@@ -764,14 +768,14 @@ class TelaCentralRelatorios(ctk.CTkFrame):
 
 class _CardRelatorio(ctk.CTkFrame):
     def __init__(self, master, titulo, descricao, cor_btn, texto_btn, alerta=False, **kwargs):
-        borda = "#F09595" if alerta else "#E8E6DE"
-        super().__init__(master, fg_color="#FFFFFF", corner_radius=8, border_width=1, border_color=borda, **kwargs)
-        cor_titulo = "#A32D2D" if alerta else "#1F4E79"
-        ctk.CTkLabel(self, text=titulo, font=ctk.CTkFont(size=13, weight="bold"), text_color=cor_titulo, anchor="w", wraplength=340).pack(fill="x", padx=14, pady=(12, 0))
-        ctk.CTkLabel(self, text=descricao, font=ctk.CTkFont(size=11), text_color="#5F5E5A", anchor="w", justify="left", wraplength=340).pack(fill="x", padx=14, pady=(4, 8))
-        self._lbl_envio = ctk.CTkLabel(self, text="Último envio: —", font=ctk.CTkFont(size=10), text_color="#888780", anchor="w")
+        borda = COR_VERM_BORDA if alerta else COR_CINZA_B
+        super().__init__(master, fg_color=COR_BRANCO, corner_radius=8, border_width=1, border_color=borda, **kwargs)
+        cor_titulo = COR_VERM if alerta else COR_AZUL
+        ctk.CTkLabel(self, text=titulo, font=fonte(FONTE_CORPO, negrito=True), text_color=cor_titulo, anchor="w", wraplength=340).pack(fill="x", padx=14, pady=(12, 0))
+        ctk.CTkLabel(self, text=descricao, font=fonte(FONTE_AUX), text_color=COR_TEXTO_SEC, anchor="w", justify="left", wraplength=340).pack(fill="x", padx=14, pady=(4, 8))
+        self._lbl_envio = ctk.CTkLabel(self, text="Último envio: —", font=fonte(FONTE_AUX), text_color=COR_TEXTO_AUX, anchor="w")
         self._lbl_envio.pack(fill="x", padx=14)
-        self._btn = ctk.CTkButton(self, text=texto_btn, height=32, fg_color=cor_btn, hover_color="#1a5276", font=ctk.CTkFont(size=12))
+        self._btn = ctk.CTkButton(self, text=texto_btn, height=32, fg_color=cor_btn, hover_color=COR_AZUL_H, font=fonte(FONTE_CORPO))
         self._btn.pack(fill="x", padx=14, pady=12)
 
     def configurar_acao(self, fn):

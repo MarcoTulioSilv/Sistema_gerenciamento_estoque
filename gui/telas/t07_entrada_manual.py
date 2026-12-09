@@ -22,9 +22,12 @@ from gui.telas.t07c_entrada_danfe import TelaEntradaDANFE
  
 logger = logging.getLogger(__name__)
  
+from gui.componentes.form_widgets import botao_voltar_se_houver
 from gui.componentes.tema import (
-    COR_AZUL, COR_AZUL_M, COR_CINZA_E, COR_CINZA_B, COR_BRANCO,
-    COR_VERDE_BG, COR_VERDE_T, COR_AMBER_BG, COR_AMBER_T, COR_VERM,
+    ALTURA_TOPBAR, COR_AMBER_BG, COR_AMBER_BORDA, COR_AMBER_T, COR_AZUL, COR_AZUL_BG,
+    COR_AZUL_H, COR_AZUL_M, COR_BRANCO, COR_CINZA_B, COR_CINZA_E, COR_TEXTO, COR_TEXTO_AUX,
+    COR_TEXTO_SEC, COR_VERDE_BG, COR_VERDE_BORDA, COR_VERDE_T, FONTE_AUX, FONTE_CORPO,
+    FONTE_ROTULO, FONTE_TITULO, fonte,
 )
  
 UNIDADES = ["unidade","pacote","ampola","galao","fardo","litro","rolo","kit","dose","caixa"]
@@ -33,6 +36,9 @@ CENTROS  = ["deposito","almoxarifado", "farmacia"]
  
 class TelaEntradaManual(ctk.CTkFrame):
     """Entrada manual com cadastro rápido inline e modo lote em lote."""
+
+    # Esc/Voltar pergunta antes de descartar dados digitados (ver SCEApp.voltar).
+    PROTEGER_FORMULARIO = True
  
     def __init__(self, master, usuario, on_navigate, produto_id: int = None):
         super().__init__(master, fg_color=COR_CINZA_E, corner_radius=0)
@@ -47,15 +53,16 @@ class TelaEntradaManual(ctk.CTkFrame):
     # ── Construção ────────────────────────────────────────────────────────────
  
     def _construir(self):
-        self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=44, corner_radius=0)
+        self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=ALTURA_TOPBAR, corner_radius=0)
         self._topbar.pack(fill="x")
         self._topbar.pack_propagate(False)
+        botao_voltar_se_houver(self._topbar, self._on_navigate)
         ctk.CTkLabel(self._topbar, text="Entrada manual de produto",
-                     font=ctk.CTkFont(size=13, weight="bold"),
+                     font=fonte(FONTE_TITULO, negrito=True),
                      text_color=COR_AZUL).pack(side="left", padx=16)
         ctk.CTkLabel(self._topbar, text="Início › Estoque › Entrada manual",
-                     font=ctk.CTkFont(size=11),
-                     text_color="#888780").pack(side="left", padx=4)
+                     font=fonte(FONTE_AUX),
+                     text_color=COR_TEXTO_AUX).pack(side="left", padx=4)
  
         self._banner = FeedbackBanner(self)
         self._banner.pack(fill="x", padx=16)
@@ -81,21 +88,21 @@ class TelaEntradaManual(ctk.CTkFrame):
         # Card: produto encontrado (verde)
         self._card_produto = ctk.CTkFrame(
             self._sec1, fg_color=COR_VERDE_BG, corner_radius=6,
-            border_width=1, border_color="#97C459")
+            border_width=1, border_color=COR_VERDE_BORDA)
         self._lbl_produto = ctk.CTkLabel(
             self._card_produto, text="", text_color=COR_VERDE_T,
-            font=ctk.CTkFont(size=12), anchor="w", justify="left")
+            font=fonte(FONTE_CORPO), anchor="w", justify="left")
         self._lbl_produto.pack(anchor="w", padx=12, pady=8)
  
         # ── Mini-form: cadastro rápido inline (âmbar, oculto por padrão) ──────
         self._frame_cadastro_rapido = ctk.CTkFrame(
             self._sec1, fg_color=COR_AMBER_BG, corner_radius=8,
-            border_width=1, border_color="#EF9F27")
+            border_width=1, border_color=COR_AMBER_BORDA)
  
         ctk.CTkLabel(
             self._frame_cadastro_rapido,
             text="Produto não encontrado — cadastro rápido",
-            font=ctk.CTkFont(size=12, weight="bold"),
+            font=fonte(FONTE_ROTULO, negrito=True),
             text_color=COR_AMBER_T, anchor="w",
         ).pack(fill="x", padx=14, pady=(10, 0))
  
@@ -103,7 +110,7 @@ class TelaEntradaManual(ctk.CTkFrame):
             self._frame_cadastro_rapido,
             text="Preencha os campos abaixo para cadastrar e continuar "
                  "a entrada sem sair da tela.",
-            font=ctk.CTkFont(size=10), text_color="#5F5E5A",
+            font=fonte(FONTE_AUX), text_color=COR_TEXTO_SEC,
             anchor="w", justify="left",
         ).pack(fill="x", padx=14, pady=(2, 8))
  
@@ -111,7 +118,7 @@ class TelaEntradaManual(ctk.CTkFrame):
         self._lbl_ean_rap = ctk.CTkLabel(
             self._frame_cadastro_rapido,
             text="", text_color=COR_AZUL,
-            font=ctk.CTkFont(size=11, weight="bold"), anchor="w")
+            font=fonte(FONTE_ROTULO, negrito=True), anchor="w")
         self._lbl_ean_rap.pack(fill="x", padx=14, pady=(0, 6))
  
         grid_rap = ctk.CTkFrame(self._frame_cadastro_rapido, fg_color="transparent")
@@ -137,15 +144,15 @@ class TelaEntradaManual(ctk.CTkFrame):
         row_rap_btns.pack(anchor="e", padx=14, pady=(4, 12))
         ctk.CTkButton(
             row_rap_btns, text="Cancelar", width=90, height=28,
-            fg_color=COR_BRANCO, text_color="#3d3d3a",
+            fg_color=COR_BRANCO, text_color=COR_TEXTO,
             border_width=1, border_color=COR_CINZA_B, hover_color=COR_CINZA_E,
-            font=ctk.CTkFont(size=11),
+            font=fonte(FONTE_CORPO),
             command=self._cancelar_cadastro_rapido,
         ).pack(side="left", padx=(0, 8))
         ctk.CTkButton(
             row_rap_btns, text="Cadastrar e continuar ->", width=180, height=28,
-            fg_color=COR_AZUL_M, hover_color="#1a5276",
-            font=ctk.CTkFont(size=11),
+            fg_color=COR_AZUL_M, text_color=COR_BRANCO, hover_color=COR_AZUL_H,
+            font=fonte(FONTE_CORPO),
             command=self._executar_cadastro_rapido,
         ).pack(side="left")
  
@@ -181,7 +188,7 @@ class TelaEntradaManual(ctk.CTkFrame):
         self.controla_val= ctk.BooleanVar(value=True)
         self._rap_controla_val= ctk.CTkCheckBox(
             row2, text="Possui validade/lote",
-            text_color= COR_AZUL, font= ctk.CTkFont(size=11, weight="bold"),
+            text_color= COR_AZUL, font= fonte(FONTE_ROTULO, negrito=True),
             variable= self.controla_val
         )
         self._rap_controla_val.grid(row=0, column=2, sticky="e", padx=(0,8) )
@@ -210,7 +217,7 @@ class TelaEntradaManual(ctk.CTkFrame):
  
         self._lbl_total = ctk.CTkLabel(
             self._sec2, text="Valor total: —",
-            text_color=COR_AZUL, font=ctk.CTkFont(size=12, weight="bold"), anchor="w")
+            text_color=COR_AZUL, font=fonte(FONTE_ROTULO, negrito=True), anchor="w")
         self._lbl_total.pack(fill="x", padx=14, pady=(0, 10))
  
         # ── Botões principais ─────────────────────────────────────────────────
@@ -219,14 +226,14 @@ class TelaEntradaManual(ctk.CTkFrame):
  
         ctk.CTkButton(
             self._row_btns, text="Cancelar", width=90, height=34,
-            fg_color=COR_BRANCO, text_color="#3d3d3a",
+            fg_color=COR_BRANCO, text_color=COR_TEXTO,
             border_width=1, border_color=COR_CINZA_B, hover_color=COR_CINZA_E,
-            command=lambda: self._on_navigate("produtos"),
+            command=lambda: self._on_navigate("voltar", "produtos"),
         ).pack(side="left", padx=(0, 8))
  
         ctk.CTkButton(
             self._row_btns, text="Registrar entrada", width=160, height=34,
-            fg_color=COR_AZUL_M, hover_color="#1a5276",
+            fg_color=COR_AZUL_M, text_color=COR_BRANCO, hover_color=COR_AZUL_H,
             command=self._salvar,
         ).pack(side="left")
  
@@ -514,7 +521,7 @@ class TelaEntradaManual(ctk.CTkFrame):
             if getattr(w, "_proximo_lote_bar", False):
                 w.destroy()
  
-        bar = ctk.CTkFrame(self._scroll, fg_color="#E6F1FB",
+        bar = ctk.CTkFrame(self._scroll, fg_color=COR_AZUL_BG,
                            corner_radius=8, border_width=1, border_color=COR_AZUL_M)
         bar._proximo_lote_bar = True
         bar.pack(fill="x", pady=(8, 0))
@@ -522,13 +529,13 @@ class TelaEntradaManual(ctk.CTkFrame):
         ctk.CTkLabel(
             bar,
             text=f"Entrada de '{nome_produto[:30]}' registrada. O que deseja fazer?",
-            font=ctk.CTkFont(size=11), text_color=COR_AZUL, anchor="w",
+            font=fonte(FONTE_AUX), text_color=COR_AZUL, anchor="w",
         ).pack(side="left", padx=14, pady=10)
  
         ctk.CTkButton(
             bar, text="Próximo lote deste produto", width=190, height=28,
-            fg_color=COR_AZUL_M, hover_color="#1a5276",
-            font=ctk.CTkFont(size=11),
+            fg_color=COR_AZUL_M, text_color=COR_BRANCO, hover_color=COR_AZUL_H,
+            font=fonte(FONTE_CORPO),
             command=lambda: self._proximo_lote(manter_produto=True),
         ).pack(side="right", padx=8, pady=8)
  
@@ -536,7 +543,7 @@ class TelaEntradaManual(ctk.CTkFrame):
             bar, text="Próximo produto", width=130, height=28,
             fg_color=COR_BRANCO, text_color=COR_AZUL_M,
             border_width=1, border_color=COR_AZUL_M,
-            hover_color="#E6F1FB", font=ctk.CTkFont(size=11),
+            hover_color=COR_AZUL_BG, font=fonte(FONTE_CORPO),
             command=lambda: self._proximo_lote(manter_produto=False),
         ).pack(side="right", pady=8)
  

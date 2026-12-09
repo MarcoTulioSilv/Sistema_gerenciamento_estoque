@@ -39,14 +39,16 @@ from Modulo_06_dados import CentroAlocacaoEnum, TipoMovimentacaoEnum, UnidadeEst
 
 logger= logging.getLogger(__name__)
 
+from gui.componentes.form_widgets import botao_voltar_se_houver
 from gui.componentes.tema import (
-    COR_AZUL, COR_AZUL_M, COR_CINZA_E, COR_CINZA_B, COR_BRANCO, COR_VERM, COR_AMBER,
+    ALTURA_TOPBAR, COR_AZUL, COR_AZUL_H, COR_AZUL_M, COR_BRANCO, COR_CINZA_B, COR_CINZA_E,
+    COR_TEXTO, COR_TEXTO_AUX, COR_VERDE, COR_VERDE_BG, COR_VERDE_BORDA, COR_VERDE_E,
+    COR_VERDE_T, COR_VERM, COR_VERM_BG, COR_VERM_BORDA, COR_VERM_H, FONTE_AUX, FONTE_CORPO,
+    FONTE_ROTULO, FONTE_TITULO, fonte,
 )
 
 # Variante local (verde-água) intencionalmente distinta do COR_VERDE_BG/COR_VERDE_T
 # canônicos — usada só no card de produto encontrado desta tela.
-COR_VERDE_BG = "#E1F5EE"
-COR_VERDE_T  = "#0F6E56"
 
 
 
@@ -61,6 +63,9 @@ _UNIDADES: dict[str, str] = {
 _LABEL_UNIDADE: dict[str, str] = {v: k for k, v in _UNIDADES.items()}
 
 class TelaRetirada(ctk.CTkFrame):
+
+    # Esc/Voltar pergunta antes de descartar dados digitados (ver SCEApp.voltar).
+    PROTEGER_FORMULARIO = True
     #Registro de retirada com plano FEFO multi-lote exibido antes da confirmação.
 
     def __init__(
@@ -101,19 +106,20 @@ class TelaRetirada(ctk.CTkFrame):
         titulo = "Baixa de Produtos Vencidos" if self._baixa_vencido else "Registro de Retirada"
         
         #--------------------Topbar----------------------------------------------------------------
-        topbar= ctk.CTkFrame(self, fg_color=COR_BRANCO, height=60,corner_radius=0)
+        topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=ALTURA_TOPBAR, corner_radius=0)
         topbar.pack(fill="x")
         topbar.pack_propagate(False)
+        botao_voltar_se_houver(topbar, self._on_navigate)
         ctk.CTkLabel(topbar, text=titulo,
-                     font=ctk.CTkFont(size=25, weight="bold"),
-                     text_color=COR_AZUL).pack( padx=16, pady=10)
+                     font=fonte(FONTE_TITULO, negrito=True),
+                     text_color=COR_AZUL).pack(side="left", padx=16)
 
         if not self._baixa_vencido:
             ctk.CTkButton(
-                topbar, text="Transferir entre centros →",
+                topbar, text="Transferir entre centros ›",
                 width=190, height=28, fg_color=COR_BRANCO, text_color=COR_AZUL_M,
                 border_width=1, border_color=COR_CINZA_B, hover_color=COR_CINZA_E,
-                font=ctk.CTkFont(size=11),
+                font=fonte(FONTE_CORPO),
                 command=lambda: self._on_navigate("transferencia"),
             ).pack(side="right", padx=16, pady=8)
 
@@ -121,9 +127,9 @@ class TelaRetirada(ctk.CTkFrame):
             ctk.CTkLabel(
                 topbar,
                 text="  VENCIDOS — somente baixa  ",
-                fg_color="#FCEBEB", text_color=COR_VERM,
-                font=ctk.CTkFont(size=10, weight="bold"),
-                corner_radius=6).pack(side="left", padx=(0, 12), pady=10)
+                fg_color=COR_VERM_BG, text_color=COR_VERM,
+                font=fonte(FONTE_CORPO, negrito=True),
+                corner_radius=6).pack(side="left", padx=(0, 12))
 
         self._banner= FeedbackBanner(self)
         self._banner.pack(fill="x", padx=16)
@@ -140,13 +146,13 @@ class TelaRetirada(ctk.CTkFrame):
         row_c.pack(fill="x", padx=14, pady=(4,12))
 
         ctk.CTkLabel(row_c, text="Selecione o centro de retirada do produto:",
-                     font=ctk.CTkFont(size=12), text_color="#3d3d3a").pack(side="left", padx=(0,12))
+                     font=fonte(FONTE_CORPO), text_color=COR_TEXTO).pack(side="left", padx=(0,12))
         
         self._opt_centro= ctk.CTkOptionMenu(
             row_c,
             values= list(_CENTROS.values()),
             width=160, height=32, corner_radius=6,
-            fg_color=COR_BRANCO, button_color=COR_AZUL_M, text_color="#3d3d3a",
+            fg_color=COR_BRANCO, button_color=COR_AZUL_M, text_color=COR_TEXTO,
             command=self._ao_escolher_centro,
         )
         self._opt_centro.pack(side="left")
@@ -182,10 +188,10 @@ class TelaRetirada(ctk.CTkFrame):
         # Card de produto encontrado
         self._frame_produto = ctk.CTkFrame(
             self._sec_produto, fg_color=COR_VERDE_BG,
-            corner_radius=6, border_width=1, border_color="#97C459")
+            corner_radius=6, border_width=1, border_color=COR_VERDE_BORDA)
         self._lbl_produto = ctk.CTkLabel(
             self._frame_produto, text="", text_color=COR_VERDE_T,
-            font=ctk.CTkFont(size=12), justify="left", anchor="w")
+            font=fonte(FONTE_CORPO), justify="left", anchor="w")
         self._lbl_produto.pack(fill="x", padx=12, pady=8)
 
         #------Passo 3 (só baixa_vencido): Quantidade + cálculo do plano-------------------------------
@@ -198,7 +204,7 @@ class TelaRetirada(ctk.CTkFrame):
         if self._baixa_vencido:
             self._campo_qtd.pack(side="left", padx=(0,24))
             ctk.CTkButton(grid_op, text="Calcular Baixa", width=140, height=32,
-                          fg_color=COR_AZUL_M, command= self._calcular_plano).pack(side="left", pady=14)
+                          fg_color=COR_AZUL_M, text_color=COR_BRANCO, command= self._calcular_plano).pack(side="left", pady=14)
 
         #-----Passo 3 (modo normal) / 4 (baixa_vencido): Listagem e seleção de Lotes-------------------
         self._sec_plano = SecaoFormulario(self.scroll, titulo="Selecione os Lotes e Determine as quantidades")
@@ -208,11 +214,11 @@ class TelaRetirada(ctk.CTkFrame):
         self._frame_plano.pack(fill="x", padx=14, pady=(0, 8))
  
         self._frame_insuf = ctk.CTkFrame(
-            self._sec_plano, fg_color="#FCEBEB",
-            corner_radius=6, border_width=1, border_color="#F09595")
+            self._sec_plano, fg_color=COR_VERM_BG,
+            corner_radius=6, border_width=1, border_color=COR_VERM_BORDA)
         self._lbl_insuf = ctk.CTkLabel(
             self._frame_insuf, text="", text_color=COR_VERM,
-            font=ctk.CTkFont(size=12), justify="left")
+            font=fonte(FONTE_CORPO), justify="left")
         self._lbl_insuf.pack(fill="x", padx=12, pady=8)
 
         #----- Observações---------------------------------------------------------------------------
@@ -224,7 +230,7 @@ class TelaRetirada(ctk.CTkFrame):
         self._campo_obs.pack(fill="x", padx=14, pady=(0, 6))
         ctk.CTkLabel(self._sec_obs,
                      text="Quando preenchido, aparece em todos os registros desta retirada.",
-                     text_color="#888780", font=ctk.CTkFont(size=10)).pack(
+                     text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX)).pack(
             anchor="w", pady=(0, 12))
         
         #----- Botões---------------------------------------------------------------------------
@@ -233,15 +239,15 @@ class TelaRetirada(ctk.CTkFrame):
         label_cancelar   = "Voltar"   if self._baixa_vencido else "Cancelar"
         destino_cancelar = "inicio"   if self._baixa_vencido else "produtos"
         texto_confirmar  = "Confirmar baixa" if self._baixa_vencido else "Confirmar retirada"
-        cor_confirmar    = COR_VERM if self._baixa_vencido else "#1D9E75"
-        hover_confirmar  = "#7a1f1f" if self._baixa_vencido else "#0F6E56"
+        cor_confirmar    = COR_VERM if self._baixa_vencido else COR_VERDE
+        hover_confirmar  = COR_VERM_H if self._baixa_vencido else COR_VERDE_E
  
         ctk.CTkButton(
             self._row_btns, text=label_cancelar,
             width=100, height=36,
-            fg_color=COR_BRANCO, text_color="#3d3d3a",
+            fg_color=COR_BRANCO, text_color=COR_TEXTO,
             border_width=1, border_color=COR_CINZA_B, hover_color=COR_CINZA_E,
-            command=lambda: self._on_navigate(destino_cancelar),
+            command=lambda: self._on_navigate("voltar", destino_cancelar),
         ).pack(side="left", padx=(0, 8))
  
         self._btn_confirmar = ctk.CTkButton(
@@ -369,12 +375,12 @@ class TelaRetirada(ctk.CTkFrame):
         self._lotes_ui_rows.clear()
         
         if not lotes_disponiveis:
-            ctk.CTkLabel(self._frame_plano, text="Nenhum lote com saldo disponível neste centro.", text_color="#888780", font=ctk.CTkFont(size=12)).pack(pady=16)
+            ctk.CTkLabel(self._frame_plano, text="Nenhum lote com saldo disponível neste centro.", text_color=COR_TEXTO_AUX, font=fonte(FONTE_CORPO)).pack(pady=16)
             self._btn_confirmar.configure(state="disabled")
             self._sec_plano.pack(fill="x", padx=16, pady=(10, 0))
             return
 
-        ctk.CTkLabel(self._frame_plano, text="Marque os lotes que deseja retirar e informe a quantidade:", font=ctk.CTkFont(size=12, weight="bold"), text_color=COR_AZUL, anchor="w").pack(fill="x", padx=10, pady=(8,6))
+        ctk.CTkLabel(self._frame_plano, text="Marque os lotes que deseja retirar e informe a quantidade:", font=fonte(FONTE_ROTULO, negrito=True), text_color=COR_AZUL, anchor="w").pack(fill="x", padx=10, pady=(8,6))
         
         for lote in lotes_disponiveis:
             linha = ctk.CTkFrame(self._frame_plano, fg_color=COR_BRANCO, corner_radius=6, 
@@ -382,14 +388,14 @@ class TelaRetirada(ctk.CTkFrame):
             linha.pack(fill="x", padx=10, pady=3)
             
             var_check = ctk.BooleanVar(value=False)
-            chk = ctk.CTkCheckBox(linha, text="", variable=var_check, width=24, fg_color=COR_AZUL_M, hover_color="#1a5276")
+            chk = ctk.CTkCheckBox(linha, text="", variable=var_check, width=24, fg_color=COR_AZUL_M, hover_color=COR_AZUL_H)
             chk.grid(row=0, column=0, padx=(10,0), pady=10, sticky="w")
 
             venc_str = lote.data_vencimento.strftime('%d/%m/%Y') if lote.data_vencimento else "Uso Contínuo"
             dados = [
                 (f"Lote: {lote.num_lote or 'S/L'}", 100, COR_AZUL, True),
-                (f"Validade: {venc_str}", 150, "#4B4A47", True),
-                (f"Saldo Atual: {lote.quantidade_atual}", 120, "#3d3d3a", False)
+                (f"Validade: {venc_str}", 150, COR_TEXTO, True),
+                (f"Saldo Atual: {lote.quantidade_atual}", 120, COR_TEXTO, False)
             ]
 
             acao_clique= lambda e, c=chk: c.toggle()  # Alterna o checkbox ao clicar na linha
@@ -398,14 +404,14 @@ class TelaRetirada(ctk.CTkFrame):
 
             for col, (txt, w, cor, bold) in enumerate(dados, start=1):
                 lbl=ctk.CTkLabel(linha, text=txt, width=w, anchor="w", 
-                             font=ctk.CTkFont(size=11, weight="bold" if bold else "normal"), text_color=cor)
+                             font=fonte(FONTE_ROTULO, negrito=(bold)), text_color=cor)
                 lbl.grid(row=0, column=col, padx=6, pady=10, sticky="w")
 
                 lbl.bind("<Button-1>", acao_clique)  # Propaga clique para alternar checkbox
 
             
-            lbl_qtd= ctk.CTkLabel(linha, text="Quantidade a Retirar:", font=ctk.CTkFont(size=11, weight="bold"), 
-                                  text_color="#3d3d3a")
+            lbl_qtd= ctk.CTkLabel(linha, text="Quantidade a Retirar:", font=fonte(FONTE_ROTULO, negrito=True), 
+                                  text_color=COR_TEXTO)
             lbl_qtd.grid(row=0, column=4, padx=(10,2), pady=10, sticky="e")
             lbl_qtd.bind("<Button-1>", acao_clique)  # Propaga clique para alternar checkbox
 
@@ -489,7 +495,7 @@ class TelaRetirada(ctk.CTkFrame):
             self._frame_plano,
             text=(f"Serão baixadas{plano.quantidade_pedida} unidade(s)"
                   f"de {len(plano.itens)} lote(s):"),
-                  font=ctk.CTkFont(size=12, weight="bold"),
+                  font=fonte(FONTE_ROTULO, negrito=True),
                   text_color=COR_AZUL, anchor="w"
         ).pack(fill="x", padx=10, pady=(8,6))
 
@@ -506,16 +512,16 @@ class TelaRetirada(ctk.CTkFrame):
 
             dados = [
                 (f" Lote {nun_lote_str}",                              180, COR_VERM,   True),
-                (f"Vence: {venc_str}", 160, "#888780",  False),
-                (f"NF: {nf_str}",                             120, "#888780",  False),
-                (f"{item.unidade_estoque.capitalize()}",                 90, "#3d3d3a",  False),
-                (f"Atual: {item.saldo_atual}",                          100, "#3d3d3a",  False),
+                (f"Vence: {venc_str}", 160, COR_TEXTO_AUX,  False),
+                (f"NF: {nf_str}",                             120, COR_TEXTO_AUX,  False),
+                (f"{item.unidade_estoque.capitalize()}",                 90, COR_TEXTO,  False),
+                (f"Atual: {item.saldo_atual}",                          100, COR_TEXTO,  False),
                 (f"Retirar: {item.qtd_a_retirar}",                      140, COR_VERM, True),
             ]
             for col, (txt, w, cor, bold) in enumerate(dados):
                 ctk.CTkLabel(
                 linha, text=txt, width=w, anchor="w",
-                font=ctk.CTkFont(size=11, weight="bold" if bold else "normal"),
+                font=fonte(FONTE_ROTULO, negrito=(bold)),
                 text_color=cor,
             ).grid(row=0, column=col, padx=8, pady=8, sticky="w")
 
@@ -550,7 +556,7 @@ class TelaRetirada(ctk.CTkFrame):
                         messagebox.showinfo(
                             "Concluído",
                             "Todos os lotes vencidos listados foram baixados.")
-                        self._on_navigate("inicio")
+                        self._on_navigate("concluir", "inicio")
                 else:
                     self._limpar()
             except ValueError as exc:

@@ -26,8 +26,10 @@ from Modulo_02_estoque.sefaz_receiver import DadosSefaz
 logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    COR_AZUL, COR_AZUL_M, COR_AZUL_L, COR_CINZA_E, COR_CINZA_B, COR_BRANCO,
-    COR_VERDE_BG, COR_VERDE_T, COR_AMBER_BG, COR_AMBER_T, COR_VERM, COR_VERM_BG,
+    ALTURA_TOPBAR, COR_AMBER_BG, COR_AMBER_BORDA, COR_AMBER_T, COR_AZUL, COR_AZUL_H,
+    COR_AZUL_L, COR_AZUL_M, COR_BRANCO, COR_CINZA_B, COR_CINZA_E, COR_TEXTO, COR_TEXTO_AUX,
+    COR_TEXTO_SEC, COR_VERDE_BG, COR_VERDE_BORDA, COR_VERDE_T, COR_VERM, COR_VERM_BG,
+    FONTE_AUX, FONTE_CORPO, FONTE_ROTULO, FONTE_SECAO, FONTE_TITULO, fonte,
 )
 
 UNIDADES = ["caixa", "pacote", "unidade", "ampola", "galao",
@@ -80,17 +82,17 @@ class TelaEntradaDANFE(ctk.CTkFrame):
     # ── Construção ────────────────────────────────────────────────────────────
 
     def _construir(self):
-        self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=44, corner_radius=0)
+        self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=ALTURA_TOPBAR, corner_radius=0)
         self._topbar.pack(fill="x")
         self._topbar.pack_propagate(False)
         ctk.CTkLabel(self._topbar,
                      text="Entrada via DANFE — Chave de Acesso",
-                     font=ctk.CTkFont(size=13, weight="bold"),
+                     font=fonte(FONTE_TITULO, negrito=True),
                      text_color=COR_AZUL).pack(side="left", padx=16)
         ctk.CTkLabel(self._topbar,
                      text="Início › Estoque › Entrada DANFE",
-                     font=ctk.CTkFont(size=11),
-                     text_color="#888780").pack(side="left", padx=4)
+                     font=fonte(FONTE_AUX),
+                     text_color=COR_TEXTO_AUX).pack(side="left", padx=4)
 
         self._banner = FeedbackBanner(self)
         self._banner.pack(fill="x", padx=16)
@@ -124,7 +126,7 @@ class TelaEntradaDANFE(ctk.CTkFrame):
             sec,
             text="Posicione o cursor abaixo e leia o código de barras do DANFE (44 dígitos). "
                  "O número da NF será extraído automaticamente.",
-            font=ctk.CTkFont(size=11), text_color="#5F5E5A",
+            font=fonte(FONTE_AUX), text_color=COR_TEXTO_SEC,
             anchor="w", justify="left", wraplength=720,
         ).pack(fill="x", padx=14, pady=(0, 8))
 
@@ -133,8 +135,8 @@ class TelaEntradaDANFE(ctk.CTkFrame):
         frame.grid_columnconfigure(0, weight=1)
 
         ctk.CTkLabel(frame, text="Chave de acesso (44 dígitos) *",
-                     font=ctk.CTkFont(size=11, weight="bold"),
-                     text_color="#888780", anchor="w"
+                     font=fonte(FONTE_ROTULO, negrito=True),
+                     text_color=COR_TEXTO_AUX, anchor="w"
                      ).grid(row=0, column=0, sticky="w", pady=(0, 2))
 
         row_entry = ctk.CTkFrame(frame, fg_color="transparent")
@@ -144,7 +146,7 @@ class TelaEntradaDANFE(ctk.CTkFrame):
         self._chave_entry = ctk.CTkEntry(
             row_entry,
             placeholder_text="Leia o código de barras do DANFE...",
-            height=36, font=ctk.CTkFont(size=12),
+            height=36, font=fonte(FONTE_CORPO),
             fg_color=COR_CINZA_E, border_color=COR_CINZA_B,
         )
         self._chave_entry.grid(row=0, column=0, sticky="ew", padx=(0, 8))
@@ -152,8 +154,8 @@ class TelaEntradaDANFE(ctk.CTkFrame):
 
         ctk.CTkButton(
             row_entry, text="Validar", width=80, height=36,
-            fg_color=COR_AZUL_M, hover_color="#1a5276",
-            font=ctk.CTkFont(size=12),
+            fg_color=COR_AZUL_M, text_color=COR_BRANCO, hover_color=COR_AZUL_H,
+            font=fonte(FONTE_CORPO),
             command=self._processar_chave,
         ).grid(row=0, column=1)
 
@@ -164,7 +166,7 @@ class TelaEntradaDANFE(ctk.CTkFrame):
         )
         self._lbl_nf_info = ctk.CTkLabel(
             self._card_chave, text="",
-            font=ctk.CTkFont(size=12, weight="bold"),
+            font=fonte(FONTE_ROTULO, negrito=True),
             text_color=COR_AZUL, anchor="w"
         )
         self._lbl_nf_info.pack(fill="x", padx=12, pady=8)
@@ -173,7 +175,7 @@ class TelaEntradaDANFE(ctk.CTkFrame):
         """Seção de status do scraping — visível durante o processo."""
         self._sec_scraping = ctk.CTkFrame(
             self._scroll, fg_color=COR_AMBER_BG, corner_radius=8,
-            border_width=1, border_color="#EF9F27"
+            border_width=1, border_color=COR_AMBER_BORDA
         )
 
         row_top = ctk.CTkFrame(self._sec_scraping, fg_color="transparent")
@@ -181,7 +183,7 @@ class TelaEntradaDANFE(ctk.CTkFrame):
 
         self._lbl_scraping = ctk.CTkLabel(
             row_top, text="Abrindo portal SEFAZ...",
-            font=ctk.CTkFont(size=12, weight="bold"),
+            font=fonte(FONTE_ROTULO, negrito=True),
             text_color=COR_AMBER_T, anchor="w"
         )
         self._lbl_scraping.pack(side="left")
@@ -191,7 +193,7 @@ class TelaEntradaDANFE(ctk.CTkFrame):
             fg_color=COR_BRANCO, text_color=COR_VERM,
             border_width=1, border_color=COR_VERM,
             hover_color=COR_VERM_BG,
-            font=ctk.CTkFont(size=11),
+            font=fonte(FONTE_CORPO),
             command=self._cancelar_scraping,
         )
         self._btn_cancelar_scrap.pack(side="right")
@@ -206,7 +208,7 @@ class TelaEntradaDANFE(ctk.CTkFrame):
             self._sec_scraping,
             text="Resolva o CAPTCHA no browser. O SCE preencherá os campos "
                  "automaticamente após a consulta.",
-            font=ctk.CTkFont(size=11), text_color="#5F5E5A",
+            font=fonte(FONTE_AUX), text_color=COR_TEXTO_SEC,
             anchor="w", justify="left",
         ).pack(fill="x", padx=14, pady=(0, 12))
 
@@ -224,27 +226,27 @@ class TelaEntradaDANFE(ctk.CTkFrame):
 
         self._card_produto = ctk.CTkFrame(
             self._sec_produto, fg_color=COR_VERDE_BG,
-            corner_radius=6, border_width=1, border_color="#97C459"
+            corner_radius=6, border_width=1, border_color=COR_VERDE_BORDA
         )
         self._lbl_produto = ctk.CTkLabel(
             self._card_produto, text="", text_color=COR_VERDE_T,
-            font=ctk.CTkFont(size=12), anchor="w", justify="left"
+            font=fonte(FONTE_CORPO), anchor="w", justify="left"
         )
         self._lbl_produto.pack(anchor="w", padx=12, pady=8)
 
         # Cadastro rápido inline
         self._frame_rap = ctk.CTkFrame(
             self._sec_produto, fg_color=COR_AMBER_BG, corner_radius=8,
-            border_width=1, border_color="#EF9F27"
+            border_width=1, border_color=COR_AMBER_BORDA
         )
         ctk.CTkLabel(self._frame_rap,
                      text="Produto não encontrado — cadastro rápido",
-                     font=ctk.CTkFont(size=12, weight="bold"),
+                     font=fonte(FONTE_ROTULO, negrito=True),
                      text_color=COR_AMBER_T, anchor="w"
                      ).pack(fill="x", padx=14, pady=(10, 0))
         self._lbl_ean_rap = ctk.CTkLabel(
             self._frame_rap, text="", text_color=COR_AZUL,
-            font=ctk.CTkFont(size=11, weight="bold"), anchor="w"
+            font=fonte(FONTE_ROTULO, negrito=True), anchor="w"
         )
         self._lbl_ean_rap.pack(fill="x", padx=14, pady=(4, 4))
 
@@ -264,7 +266,7 @@ class TelaEntradaDANFE(ctk.CTkFrame):
 
         self._rap_ctl_val= ctk.CTkCheckBox(
             g2, text= "Possui validade/Lote", text_color=COR_AZUL,
-            font= ctk.CTkFont(size= 11, weight="bold")
+            font= fonte(FONTE_ROTULO, negrito=True)
         )
         self._rap_ctl_val.grid(row=0, column= 2, sticky= "e", padx= (0,8))
         self._rap_ctl_val.select()
@@ -272,12 +274,12 @@ class TelaEntradaDANFE(ctk.CTkFrame):
         row_rap = ctk.CTkFrame(self._frame_rap, fg_color="transparent")
         row_rap.pack(anchor="e", padx=14, pady=(4, 12))
         ctk.CTkButton(row_rap, text="Cancelar", width=90, height=28,
-                      fg_color=COR_BRANCO, text_color="#3d3d3a",
+                      fg_color=COR_BRANCO, text_color=COR_TEXTO,
                       border_width=1, border_color=COR_CINZA_B,
                       command=self._cancelar_cadastro_rapido
                       ).pack(side="left", padx=(0,8))
-        ctk.CTkButton(row_rap, text="Cadastrar e continuar →", width=190, height=28,
-                      fg_color=COR_AZUL_M, hover_color="#1a5276",
+        ctk.CTkButton(row_rap, text="Cadastrar e continuar ›", width=190, height=28,
+                      fg_color=COR_AZUL_M, text_color=COR_BRANCO, hover_color=COR_AZUL_H,
                       command=self._executar_cadastro_rapido
                       ).pack(side="left")
         
@@ -292,11 +294,11 @@ class TelaEntradaDANFE(ctk.CTkFrame):
         self._frame_nf_info.pack(fill="x", padx=14, pady=(0, 8))
         ctk.CTkLabel(self._frame_nf_info,
                      text="Nota fiscal (extraída automaticamente):",
-                     font=ctk.CTkFont(size=11), text_color=COR_AZUL, anchor="w"
+                     font=fonte(FONTE_AUX), text_color=COR_AZUL, anchor="w"
                      ).pack(side="left", padx=12, pady=8)
         self._lbl_nf_valor = ctk.CTkLabel(
             self._frame_nf_info, text="—",
-            font=ctk.CTkFont(size=12, weight="bold"),
+            font=fonte(FONTE_ROTULO, negrito=True),
             text_color=COR_AZUL, anchor="w"
         )
         self._lbl_nf_valor.pack(side="left", padx=4)
@@ -305,7 +307,7 @@ class TelaEntradaDANFE(ctk.CTkFrame):
         self._lbl_auto = ctk.CTkLabel(
             self._sec_lote,
             text="",
-            font=ctk.CTkFont(size=11), text_color=COR_VERDE_T,
+            font=fonte(FONTE_AUX), text_color=COR_VERDE_T,
             fg_color=COR_VERDE_BG, corner_radius=5, anchor="w",
         )
 
@@ -347,23 +349,26 @@ class TelaEntradaDANFE(ctk.CTkFrame):
 
         self._lbl_total = ctk.CTkLabel(
             self._sec_lote, text="Valor total: —",
-            text_color=COR_AZUL, font=ctk.CTkFont(size=12, weight="bold"), anchor="w"
+            text_color=COR_AZUL, font=fonte(FONTE_ROTULO, negrito=True), anchor="w"
         )
         self._lbl_total.pack(fill="x", padx=14, pady=(0, 10))
 
     def _construir_botoes(self):
         self._row_btns = ctk.CTkFrame(self._scroll, fg_color="transparent")
         ctk.CTkButton(self._row_btns, text="Cancelar", width=90, height=34,
-                      fg_color=COR_BRANCO, text_color="#3d3d3a",
+                      fg_color=COR_BRANCO, text_color=COR_TEXTO,
                       border_width=1, border_color=COR_CINZA_B,
                       command=lambda: self._on_navigate("entrada_manual")
                       ).pack(side="left", padx=(0, 8))
         ctk.CTkButton(self._row_btns, text="Registrar entrada", width=160, height=34,
-                      fg_color=COR_AZUL_M, hover_color="#1a5276",
+                      fg_color=COR_AZUL_M, text_color=COR_BRANCO, hover_color=COR_AZUL_H,
                       command=self._salvar
                       ).pack(side="left")
-        ctk.CTkButton(self._row_btns, text="pular produto", width=160, height=34,
-                      fg_color="#353535", hover_color=COR_CINZA_E,
+        # Era fg escuro + hover claro com o texto claro padrão do CTk: no hover
+        # o texto sumia. Botão secundário, como os demais "Cancelar".
+        ctk.CTkButton(self._row_btns, text="Pular produto", width=160, height=34,
+                      fg_color=COR_BRANCO, text_color=COR_TEXTO, border_width=1,
+                      border_color=COR_CINZA_B, hover_color=COR_CINZA_E, font=fonte(FONTE_CORPO),
                       command=self._carregar_proximo_pendente
                       ).pack(side="left")
 
@@ -862,7 +867,7 @@ class TelaEntradaDANFE(ctk.CTkFrame):
         card_resumo.pack(fill="x", pady=(8, 0))
         
         titulo = f"Resumo da Nota Fiscal nº {self._dados_chave['numero_nf']}" if self._dados_chave else "Resumo da Importação"
-        ctk.CTkLabel(card_resumo, text=titulo, font=ctk.CTkFont(size=14, weight="bold"), text_color=COR_AZUL, anchor="w").pack(fill="x", padx=16, pady=(16, 8))
+        ctk.CTkLabel(card_resumo, text=titulo, font=fonte(FONTE_SECAO, negrito=True), text_color=COR_AZUL, anchor="w").pack(fill="x", padx=16, pady=(16, 8))
         
         # Cria a tabela de resumo
         tabela = ctk.CTkFrame(card_resumo, fg_color="transparent")
@@ -871,13 +876,13 @@ class TelaEntradaDANFE(ctk.CTkFrame):
         # Cabeçalhos da tabela
         headers = [("Produto / EAN", 350), ("Lote", 150), ("Qtd", 80), ("Status", 200)]
         for col, (texto, largura) in enumerate(headers):
-            ctk.CTkLabel(tabela, text=texto, font=ctk.CTkFont(size=11, weight="bold"), text_color="#888780", width=largura, anchor="w").grid(row=0, column=col, padx=4, pady=4, sticky="w")
+            ctk.CTkLabel(tabela, text=texto, font=fonte(FONTE_ROTULO, negrito=True), text_color=COR_TEXTO_AUX, width=largura, anchor="w").grid(row=0, column=col, padx=4, pady=4, sticky="w")
             
         # Linhas da tabela populadas dinamicamente
         for row, item in enumerate(getattr(self, "_resumo_danfe", [])):
-            ctk.CTkLabel(tabela, text=item.get("descricao", "")[:45], font=ctk.CTkFont(size=11), width=350, anchor="w").grid(row=row+1, column=0, padx=4, pady=2, sticky="w")
-            ctk.CTkLabel(tabela, text=item.get("lote", ""), font=ctk.CTkFont(size=11), width=150, anchor="w").grid(row=row+1, column=1, padx=4, pady=2, sticky="w")
-            ctk.CTkLabel(tabela, text=str(item.get("qtd", "")), font=ctk.CTkFont(size=11), width=80, anchor="w").grid(row=row+1, column=2, padx=4, pady=2, sticky="w")
+            ctk.CTkLabel(tabela, text=item.get("descricao", "")[:45], font=fonte(FONTE_AUX), width=350, anchor="w").grid(row=row+1, column=0, padx=4, pady=2, sticky="w")
+            ctk.CTkLabel(tabela, text=item.get("lote", ""), font=fonte(FONTE_AUX), width=150, anchor="w").grid(row=row+1, column=1, padx=4, pady=2, sticky="w")
+            ctk.CTkLabel(tabela, text=str(item.get("qtd", "")), font=fonte(FONTE_AUX), width=80, anchor="w").grid(row=row+1, column=2, padx=4, pady=2, sticky="w")
             
             # Definindo cores conforme o que aconteceu
             status = item.get("status", "")
@@ -888,13 +893,13 @@ class TelaEntradaDANFE(ctk.CTkFrame):
             else:
                 cor = COR_VERDE_T
                 
-            ctk.CTkLabel(tabela, text=status, font=ctk.CTkFont(size=11, weight="bold"), text_color=cor, width=200, anchor="w").grid(row=row+1, column=3, padx=4, pady=2, sticky="w")
+            ctk.CTkLabel(tabela, text=status, font=fonte(FONTE_ROTULO, negrito=True), text_color=cor, width=200, anchor="w").grid(row=row+1, column=3, padx=4, pady=2, sticky="w")
             
         # Linha de botões inferior
         row_btns = ctk.CTkFrame(card_resumo, fg_color="transparent")
         row_btns.pack(fill="x", padx=16, pady=(0, 16))
         
-        ctk.CTkButton(row_btns, text="Nova Entrada DANFE", width=160, height=34, fg_color=COR_AZUL_M, hover_color="#1a5276", command=self._reiniciar).pack(side="right", padx=(8, 0))
+        ctk.CTkButton(row_btns, text="Nova Entrada DANFE", width=160, height=34, fg_color=COR_AZUL_M, text_color=COR_BRANCO, hover_color=COR_AZUL_H, command=self._reiniciar).pack(side="right", padx=(8, 0))
         ctk.CTkButton(row_btns, text="Ir para Produtos", width=120, height=34, fg_color=COR_BRANCO, text_color=COR_AZUL_M, border_width=1, border_color=COR_AZUL_M, command=lambda: self._on_navigate("produtos")).pack(side="right")
 
     def _reiniciar(self):

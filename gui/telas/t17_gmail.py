@@ -14,7 +14,8 @@ from Modulo_05_admin import ConfigService
 logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    COR_AZUL, COR_AZUL_M, COR_CINZA_E, COR_CINZA_B, COR_BRANCO,
+    ALTURA_TOPBAR, COR_AZUL, COR_AZUL_H, COR_AZUL_M, COR_BRANCO, COR_CINZA_E, COR_TEXTO_AUX,
+    FONTE_AUX, FONTE_CORPO, FONTE_ROTULO, FONTE_TITULO, fonte,
 )
 
 
@@ -32,11 +33,11 @@ class TelaGmail(ctk.CTkFrame):
 
     def _construir(self):
 
-        self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=44, corner_radius=0)
+        self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=ALTURA_TOPBAR, corner_radius=0)
         self._topbar.pack(fill="x")
         self._topbar.pack_propagate(False)
         ctk.CTkLabel(self._topbar, text="Configuração Gmail SMTP",
-                     font=ctk.CTkFont(size=13, weight="bold"),
+                     font=fonte(FONTE_TITULO, negrito=True),
                      text_color=COR_AZUL).pack(side="left", padx=16, pady=10)
 
         self._banner = FeedbackBanner(self)
@@ -54,16 +55,16 @@ class TelaGmail(ctk.CTkFrame):
         self._campo_usuario.pack(fill="x", padx=14, pady=(4, 8))
 
         ctk.CTkLabel(sec1, text="App Password *",
-                     font=ctk.CTkFont(size=11, weight="bold"),
-                     text_color="#888780").pack(anchor="w", padx=14)
+                     font=fonte(FONTE_ROTULO, negrito=True),
+                     text_color=COR_TEXTO_AUX).pack(anchor="w", padx=14)
         self._entry_senha = ctk.CTkEntry(sec1, show="•", height=32, corner_radius=6,
                                           placeholder_text="Deixe em branco para manter a atual")
         self._entry_senha.pack(fill="x", padx=14, pady=(2, 4))
         ctk.CTkLabel(
             sec1,
-            text="Gere em: Conta Google → Segurança → Verificação em 2 etapas → Senhas de app.\n"
+            text="Gere em: Conta Google › Segurança › Verificação em 2 etapas › Senhas de app.\n"
                  "Armazenado com criptografia AES-128 (Fernet) — AD-10.",
-            text_color="#888780", font=ctk.CTkFont(size=10),
+            text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX),
         ).pack(anchor="w", padx=14, pady=(0, 8))
 
         # Destinatário
@@ -81,14 +82,14 @@ class TelaGmail(ctk.CTkFrame):
             row_btns, text="🔌  Testar conexão", width=150, height=36,
             fg_color=COR_BRANCO, text_color=COR_AZUL_M,
             border_width=1, border_color=COR_AZUL_M,
-            hover_color=COR_CINZA_E, font=ctk.CTkFont(size=12),
+            hover_color=COR_CINZA_E, font=fonte(FONTE_CORPO),
             command=self._testar,
         ).pack(side="left", padx=(0, 12))
 
         ctk.CTkButton(
             row_btns, text="Salvar configuração", width=160, height=36,
-            fg_color=COR_AZUL_M, hover_color="#1a5276",
-            font=ctk.CTkFont(size=12),
+            fg_color=COR_AZUL_M, text_color=COR_BRANCO, hover_color=COR_AZUL_H,
+            font=fonte(FONTE_CORPO),
             command=self._salvar,
         ).pack(side="left")
         

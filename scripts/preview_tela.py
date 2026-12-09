@@ -33,6 +33,9 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 import customtkinter as ctk
 
 from Modulo_06_dados import init_db, PerfilEnum
+from gui.componentes.tema import aplicar_tema_ctk
+
+aplicar_tema_ctk()   # mesmo tema do app
 from Modulo_05_admin import UsuarioService
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")

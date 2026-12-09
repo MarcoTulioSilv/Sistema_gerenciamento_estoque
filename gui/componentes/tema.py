@@ -19,6 +19,9 @@ import customtkinter as ctk
 COR_AZUL     = "#1F4E79"
 COR_AZUL_M   = "#2E75B6"
 COR_AZUL_L   = "#D6E4F0"
+COR_AZUL_H   = "#1a5276"   # hover de botão AZUL_M (8,4:1 com branco)
+COR_AZUL_E   = "#163a5c"   # hover de botão AZUL
+COR_AZUL_BG  = "#E6F1FB"   # fundo de destaque suave (texto sobre ele: COR_AZUL)
 
 # ── Neutros ────────────────────────────────────────────────────────────────
 COR_CINZA_E  = "#F2F1ED"
@@ -27,6 +30,8 @@ COR_BRANCO   = "#FFFFFF"
 COR_TEXTO    = "#3d3d3a"
 COR_FUNDO    = "#D6E4F0"
 COR_NEUTRO_BG = "#F1EFE8"   # fundo de selo neutro ("Impressa", "Finalizada"...)
+COR_FUNDO_CAB = "#FAFAF8"   # fundo de cabeçalho de tabela
+COR_BORDA_CARTAO = "#353535"  # contorno do cartão de login
 
 # ── Texto (contraste sobre branco / CINZA_E / CINZA_B) ────────────────────
 COR_TEXTO_FORTE = "#161614"   # 17,9:1 — títulos e valores
@@ -48,11 +53,15 @@ COR_VERM_BORDA_SUAVE = "#E9C9C9"   # contorno de cartão/botão de ação destru
 COR_VERDE    = "#1D9E75"      # só como cor de ícone/borda — branco sobre ele dá 3,4:1
 COR_VERDE_BG = "#EAF3DE"
 COR_VERDE_T  = "#27500A"
+COR_VERDE_E  = "#0F6E56"   # botão verde com texto branco (6,2:1) e texto sobre VERDE_BG
+COR_VERDE_EH = "#0B5443"   # hover do botão VERDE_E
+COR_VERDE_BORDA = "#97C459"
 
 # ── Âmbar (atenção) ───────────────────────────────────────────────────────
 COR_AMBER    = "#BA7517"
 COR_AMBER_BG = "#FAEEDA"
-COR_AMBER_T  = "#854F0B"
+COR_AMBER_T  = "#854F0B"   # também botão âmbar com texto branco (6,7:1); AMBER dá 3,7:1
+COR_AMBER_BORDA = "#EF9F27"
 
 # ── Sidebar (gui/app.py) ──────────────────────────────────────────────────
 COR_SIDEBAR   = COR_AZUL
@@ -93,6 +102,22 @@ ALTURA_TOPBAR      = 52
 ALTURA_CONTROLE    = 34   # campo, combo, botão de ação
 ALTURA_BOTAO_LINHA = 28   # botão dentro de linha de tabela
 ALTURA_OPCAO       = 28   # radio/checkbox com texto
+
+
+def aplicar_tema_ctk():
+    """
+    Tema base do CustomTkinter (modo claro, "blue") com o botão padrão
+    ajustado: o "blue" usa texto #DCE4EE sobre #3B8ED0 (3,5:1) — todo
+    CTkButton sem cor própria reprovava no contraste AA. Chamar antes de
+    criar qualquer janela (gui/app.py, scripts de preview/auditoria).
+    """
+    from customtkinter import ThemeManager
+    ctk.set_appearance_mode("light")
+    ctk.set_default_color_theme("blue")
+    botao = ThemeManager.theme["CTkButton"]
+    botao["fg_color"] = [COR_AZUL_M, COR_AZUL_M]
+    botao["hover_color"] = [COR_AZUL_H, COR_AZUL_H]
+    botao["text_color"] = [COR_BRANCO, COR_BRANCO]
 
 
 def fonte(tamanho: int = FONTE_CORPO, negrito: bool = False, mono: bool = False) -> ctk.CTkFont:

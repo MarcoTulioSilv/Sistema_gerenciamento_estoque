@@ -1,7 +1,7 @@
 """
 scripts/auditar_interface.py
 
-Auditoria de usabilidade das telas do MOD-07 — abre cada tela sozinha (como
+Auditoria de usabilidade das telas do SCE — abre cada tela sozinha (como
 scripts/preview_tela.py, sem login) numa área de conteúdo do tamanho que ela
 teria em cada resolução de monitor, percorre a árvore de widgets e mede:
 
@@ -25,6 +25,7 @@ vira 1536×864, a 150 % vira 1280×720. A área de conteúdo desconta a sidebar
 
 Uso:
     python scripts/auditar_interface.py                 # todas as telas, todas as resoluções
+    python scripts/auditar_interface.py --subsistema estoque
     python scripts/auditar_interface.py bens_patrimoniais --res 1366x768
     python scripts/auditar_interface.py --capturas DIR  # salva PNG de cada tela × resolução
     python scripts/auditar_interface.py --detalhe       # lista cada ocorrência, não só o resumo
@@ -46,7 +47,7 @@ from Modulo_06_dados import init_db, PerfilEnum
 from Modulo_05_admin import UsuarioService
 from gui.componentes.tabela_scroll import TabelaScroll
 from gui.componentes.tabela_canvas import TabelaCanvas
-from gui.componentes.tema import escala_por_resolucao
+from gui.componentes.tema import escala_por_resolucao, aplicar_tema_ctk
 
 # Mesmo contorno de gui/app.py: o CTk mantém registrados no ScalingTracker os
 # menus de CTkOptionMenu já destruídos, e mudar a escala explode neles.
@@ -66,15 +67,37 @@ DropdownMenu._set_scaling = _set_scaling_seguro
 logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("auditar_interface")
 
-TELAS = {
-    "bens_patrimoniais":     ("gui.telas.t23_bens_patrimoniais",   "TelaBensPatrimoniais",     None),
-    "novo_bem":              ("gui.telas.t24_cadastro_bem",        "TelaCadastroBem",          "bem_id"),
-    "movimentar_bem":        ("gui.telas.t25_movimentacao_baixa",  "TelaMovimentacaoBaixa",    "bem_id"),
-    "inventario":            ("gui.telas.t26_inventario",          "TelaInventario",           None),
-    "relatorios_patrimonio": ("gui.telas.t27_relatorios",          "TelaRelatoriosPatrimonio", None),
-    "localizacoes":          ("gui.telas.t28_localizacoes",        "TelaLocalizacoes",         None),
-    "log_patrimonio":        ("gui.telas.t30_log_patrimonio",      "TelaLogPatrimonio",        None),
+# destino -> (módulo, classe, kwarg do id, tipo do id: "bem" | "produto" | None)
+TELAS_PATRIMONIO = {
+    "bens_patrimoniais":     ("gui.telas.t23_bens_patrimoniais",   "TelaBensPatrimoniais",     None, None),
+    "novo_bem":              ("gui.telas.t24_cadastro_bem",        "TelaCadastroBem",          "bem_id", "bem"),
+    "movimentar_bem":        ("gui.telas.t25_movimentacao_baixa",  "TelaMovimentacaoBaixa",    "bem_id", "bem"),
+    "inventario":            ("gui.telas.t26_inventario",          "TelaInventario",           None, None),
+    "relatorios_patrimonio": ("gui.telas.t27_relatorios",          "TelaRelatoriosPatrimonio", None, None),
+    "localizacoes":          ("gui.telas.t28_localizacoes",        "TelaLocalizacoes",         None, None),
+    "log_patrimonio":        ("gui.telas.t30_log_patrimonio",      "TelaLogPatrimonio",        None, None),
 }
+TELAS_ESTOQUE = {
+    "inicio":          ("gui.telas.t02_inicio",            "TelaInicio",            None, None),
+    "produtos":        ("gui.telas.t03_produtos",          "TelaProdutos",          None, None),
+    "novo_produto":    ("gui.telas.t05_novo_produto",      "TelaNovoProduto",       None, None),
+    "editar_produto":  ("gui.telas.t05_novo_produto",      "TelaNovoProduto",       "produto_id", "produto"),
+    "entrada_manual":  ("gui.telas.t07_entrada_manual",    "TelaEntradaManual",     None, None),
+    "entrada_danfe":   ("gui.telas.t07c_entrada_danfe",    "TelaEntradaDANFE",      None, None),
+    "retirada":        ("gui.telas.t09_retirada",          "TelaRetirada",          None, None),
+    "transferencia":   ("gui.telas.t09b_transferencia",    "TelaTransferencia",     None, None),
+    "posicao":         ("gui.telas.t10_posicao_estoque",   "TelaPosicaoEstoque",    None, None),
+    "relatorios":      ("gui.telas.t11_relatorios",        "TelaCentralRelatorios", None, None),
+    "agendamento":     ("gui.telas.t12_agendamento",       "TelaAgendamento",       None, None),
+    "estoque_minimo":  ("gui.telas.t13_estoque_minimo",    "TelaEstoqueMinimo",     None, None),
+    "usuarios":        ("gui.telas.t15_usuarios",          "TelaUsuarios",          None, None),
+    "gmail":           ("gui.telas.t17_gmail",             "TelaGmail",             None, None),
+    "backup":          ("gui.telas.t18_backup",            "TelaBackup",            None, None),
+    "log":             ("gui.telas.t19_log",               "TelaLog",               None, None),
+    "troca_senha":     ("gui.telas.t21_troca_senha",       "TelaTrocaSenha",        None, None),
+    "dashboard":       ("gui.telas.t22_dashboard",         "TelaDashboard",         None, None),
+}
+TELAS = {**TELAS_PATRIMONIO, **TELAS_ESTOQUE}
 
 RESOLUCOES = [(1280, 720), (1366, 768), (1536, 864), (1920, 1080)]
 SIDEBAR, TITLEBAR, MOLDURA_V, MOLDURA_H = 200, 36, 40, 16
@@ -193,7 +216,8 @@ def auditar(raiz, tela, escala: float = 1.0) -> list[dict]:
                 razao = contraste(w, item["cor"], item["fundo"])
                 grande = item["px"] >= 24 or (item["negrito"] and item["px"] >= 19)
                 minimo = 3.0 if grande else 4.5
-                if razao < minimo:
+                # controle desabilitado é isento do critério (WCAG 1.4.3)
+                if razao < minimo and item["tipo"] != "desabilitado":
                     achados.append({"c": "C1", "w": rotulo, "v": f"{razao:.2f}:1 (mín {minimo}:1)"})
                 if "alvo" in item and min(item["alvo"]) < ALVO_MIN:
                     achados.append({"c": "C3", "w": rotulo, "v": "×".join(map(str, item["alvo"])) + " px"})
@@ -262,6 +286,15 @@ def _usuario_ti():
     raise SystemExit("Nenhum usuário TI ativo — informe --usuario-id.")
 
 
+def _ids_exemplo() -> dict:
+    """Primeiro bem e primeiro produto do banco, para as telas de detalhe."""
+    from Modulo_06_dados import get_read_session, BemPatrimonial, Produto
+    with get_read_session() as s:
+        bem = s.query(BemPatrimonial.id).order_by(BemPatrimonial.id).first()
+        produto = s.query(Produto.id).order_by(Produto.id).first()
+    return {"bem": bem[0] if bem else None, "produto": produto[0] if produto else None}
+
+
 def _esperar(raiz, ms):
     fim = {"ok": False}
     raiz.after(ms, lambda: fim.update(ok=True))
@@ -276,18 +309,21 @@ def main():
     p.add_argument("--capturas", help="pasta onde salvar PNG de cada tela × resolução")
     p.add_argument("--detalhe", action="store_true")
     p.add_argument("--usuario-id", type=int)
-    p.add_argument("--extra", type=int, default=None, help="bem_id para T-24/T-25")
+    p.add_argument("--subsistema", choices=["patrimonio", "estoque", "todos"], default="todos")
+    p.add_argument("--extra", type=int, default=None,
+                   help="bem_id/produto_id para telas de detalhe (padrão: o primeiro do banco)")
     a = p.parse_args()
 
     ctk.deactivate_automatic_dpi_awareness()   # 1 unidade = 1 px: medidas lógicas
-    ctk.set_appearance_mode("light")
-    ctk.set_default_color_theme("blue")
+    aplicar_tema_ctk()   # o mesmo tema do app (gui/app.py)
     init_db()
     usuario = UsuarioService.buscar(a.usuario_id) if a.usuario_id else _usuario_ti()
 
     resolucoes = ([tuple(int(n) for n in r.lower().split("x")) for r in a.res]
                   if a.res else RESOLUCOES)
-    telas = a.telas or list(TELAS)
+    grupo = {"patrimonio": TELAS_PATRIMONIO, "estoque": TELAS_ESTOQUE, "todos": TELAS}[a.subsistema]
+    telas = a.telas or list(grupo)
+    ids = _ids_exemplo()
     pasta = Path(a.capturas) if a.capturas else None
     if pasta:
         pasta.mkdir(parents=True, exist_ok=True)
@@ -303,7 +339,7 @@ def main():
     total = {}
     falhas = []
     for nome in telas:
-        modulo_nome, classe_nome, kw = TELAS[nome]
+        modulo_nome, classe_nome, kw, tipo_id = TELAS[nome]
         classe = getattr(importlib.import_module(modulo_nome), classe_nome)
         for (lw, lh) in resolucoes:
             aw, ah = lw - SIDEBAR - MOLDURA_H, lh - TITLEBAR - MOLDURA_V
@@ -312,7 +348,7 @@ def main():
             raiz.geometry(f"{aw}x{ah}+0+0")
             kwargs = {"usuario": usuario, "on_navigate": lambda *x, **y: None}
             if kw:
-                kwargs[kw] = a.extra
+                kwargs[kw] = a.extra if a.extra is not None else ids.get(tipo_id)
             try:
                 tela = classe(raiz, **kwargs)
             except Exception:

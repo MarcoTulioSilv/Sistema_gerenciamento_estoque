@@ -25,10 +25,20 @@ from Modulo_07_patrimonio import PatrimonioService, InventarioService, Patrimoni
 logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
+    COR_VERDE_BG,
+    COR_AMBER_BG,
     FONTE_TITULO, ALTURA_OPCAO, ALTURA_TOPBAR, COR_BRANCO, COR_CINZA_B, COR_CINZA_E,
     COR_PETROLEO, COR_PETROLEO_L, COR_PETROLEO_M, COR_TEXTO_AUX, COR_TEXTO_FORTE, FONTE_AUX,
     FONTE_CORPO, FONTE_ROTULO, fonte,
 )
+
+
+# Destaque das linhas de manutenção externa nos relatórios (migração 012):
+# saída em âmbar, retorno em verde — mesmas cores do XLSX.
+_FUNDO_MANUTENCAO = {
+    "saida_manutencao": COR_AMBER_BG, "retorno_manutencao": COR_VERDE_BG,
+    "saida": COR_AMBER_BG, "retorno": COR_VERDE_BG,
+}
 
 _TIPOS = [
     ("bens_ativos", "Bens ativos", "Acervo agrupado por setor e sala."),
@@ -234,9 +244,10 @@ class TelaRelatoriosPatrimonio(ctk.CTkFrame):
             loc_ids = self._loc_ids_selecionadas()
             bens = self._servico.listar_bens_ativos(self._usuario.id, loc_ids)
             colunas = [("Tombo", 90), ("Descrição", 260), ("Marca/modelo", 160),
-                      ("Localização", 200), ("Nota fiscal", 120)]
+                      ("Localização", 200), ("Nota fiscal", 120), ("Situação", 130)]
             linhas = [[b.tombo, b.descricao, b.marca_modelo or "—",
-                      b.localizacao.nome_completo if b.localizacao else "—", b.nota_fiscal or "—"]
+                      b.localizacao.nome_completo if b.localizacao else "—", b.nota_fiscal or "—",
+                      "Manutenção" if b.situacao.value == "em_manutencao" else "Ativo"]
                      for b in bens]
             gerar = lambda: self._servico.relatorio_bens_ativos(self._usuario.id, loc_ids)
             enviar = lambda: self._servico.enviar_relatorio_bens_ativos(self._usuario.id, loc_ids)
@@ -266,16 +277,20 @@ class TelaRelatoriosPatrimonio(ctk.CTkFrame):
             colunas = [("Data/Hora", 130), ("Tombo", 90), ("Descrição", 220), ("Tipo", 140),
                       ("Origem", 180), ("Destino", 180), ("Motivo", 200), ("Usuário", 140)]
             _tipo_label = {"cadastro": "Cadastro", "transferencia": "Transferência",
-                          "ajuste_inventario": "Ajuste de inventário", "baixa": "Baixa"}
+                          "ajuste_inventario": "Ajuste de inventário", "baixa": "Baixa",
+                          "saida_manutencao": "Saída para manutenção",
+                          "retorno_manutencao": "Retorno de manutenção"}
             linhas = [[formatar(m.data_hora, "%d/%m/%Y %H:%M"), m.bem.tombo, m.bem.descricao,
                       _tipo_label.get(m.tipo.value, m.tipo.value),
                       m.localizacao_origem.nome_completo if m.localizacao_origem else "—",
                       m.localizacao_destino.nome_completo if m.localizacao_destino else "—",
                       m.motivo or "—", m.usuario.nome]
                      for m in movs]
+            # Saída para manutenção em âmbar, retorno em verde.
+            fundos = [_FUNDO_MANUTENCAO.get(m.tipo.value) for m in movs]
             gerar = lambda: self._servico.relatorio_historico_movimentacao(self._usuario.id, dt_ini, dt_fim, loc_ids)
             enviar = lambda: self._servico.enviar_historico_movimentacao(self._usuario.id, dt_ini, dt_fim, loc_ids)
-            return colunas, linhas, gerar, enviar
+            return colunas, linhas, gerar, enviar, fundos
 
         if self._tipo_atual == "bens_baixados":
             loc_ids = self._loc_ids_selecionadas()
@@ -298,19 +313,22 @@ class TelaRelatoriosPatrimonio(ctk.CTkFrame):
         loc_ids = self._loc_ids_selecionadas()
         data_ini = self._parse_data(self._campo_data_ini, obrigatoria=False)
         data_fim = self._parse_data(self._campo_data_fim, obrigatoria=False)
-        manutencoes = self._servico.listar_manutencoes(self._usuario.id, data_ini, data_fim, loc_ids)
-        colunas = [("Tombo", 90), ("Descrição", 220), ("Data manutenção", 130),
-                  ("Serviço realizado", 320), ("Registrado por", 140)]
-        linhas = [[m.bem.tombo, m.bem.descricao, m.data_manutencao.strftime("%d/%m/%Y"),
-                  m.descricao, m.usuario.nome]
-                 for m in manutencoes]
+        registros = self._servico.listar_manutencoes(self._usuario.id, data_ini, data_fim, loc_ids)
+        colunas = [("Tombo", 90), ("Descrição", 220), ("Data", 110), ("Tipo", 110),
+                  ("Comentário / serviço", 320), ("Registrado por", 140)]
+        _tipo = {"saida": "Saída", "retorno": "Retorno", "local": "No local"}
+        linhas = [[r.tombo, r.descricao_bem, r.data.strftime("%d/%m/%Y"), _tipo.get(r.tipo, r.tipo),
+                  r.texto, r.usuario]
+                 for r in registros]
+        fundos = [_FUNDO_MANUTENCAO.get(r.tipo) for r in registros]
         gerar = lambda: self._servico.relatorio_manutencoes(self._usuario.id, data_ini, data_fim, loc_ids)
         enviar = lambda: self._servico.enviar_relatorio_manutencoes(self._usuario.id, data_ini, data_fim, loc_ids)
-        return colunas, linhas, gerar, enviar
+        return colunas, linhas, gerar, enviar, fundos
 
     def _visualizar(self):
         try:
-            colunas, linhas, gerar, enviar = self._dados_e_colunas_atuais()
+            colunas, linhas, gerar, enviar, *resto = self._dados_e_colunas_atuais()
+            fundos = resto[0] if resto else None
         except (ValueError, PatrimonioError) as exc:
             self._banner.erro(str(exc))
             return
@@ -323,7 +341,7 @@ class TelaRelatoriosPatrimonio(ctk.CTkFrame):
             self._painel_visualizacao.destroy()
         titulo = dict((c, t) for c, t, _ in _TIPOS)[self._tipo_atual]
         self._painel_visualizacao = _PainelVisualizacaoRelatorio(
-            self, titulo=titulo, colunas=colunas, linhas=linhas,
+            self, titulo=titulo, colunas=colunas, linhas=linhas, fundos=fundos,
             on_gerar=lambda: self._concluir_gerar(gerar),
             on_enviar=lambda: self._concluir_enviar(enviar),
             on_fechar=self._fechar_painel_visualizacao,
@@ -401,7 +419,7 @@ class _PainelVisualizacaoRelatorio(ctk.CTkFrame):
     chamando as mesmas funções de serviço da tela principal.
     """
 
-    def __init__(self, master, titulo, colunas, linhas, on_gerar, on_enviar, on_fechar):
+    def __init__(self, master, titulo, colunas, linhas, on_gerar, on_enviar, on_fechar, fundos=None):
         super().__init__(master, fg_color=COR_BRANCO, corner_radius=10,
                          border_width=1, border_color=COR_CINZA_B)
         self._on_gerar = on_gerar
@@ -431,7 +449,7 @@ class _PainelVisualizacaoRelatorio(ctk.CTkFrame):
         if not linhas:
             tabela.mostrar_mensagem("Nenhum registro encontrado.")
         else:
-            tabela.adicionar_linhas([[Texto(str(v)) for v in linha] for linha in linhas])
+            tabela.adicionar_linhas([[Texto(str(v)) for v in linha] for linha in linhas], fundos=fundos)
 
         rodape = ctk.CTkFrame(self, fg_color="transparent")
         rodape.pack(fill="x", padx=16, pady=(0, 14))

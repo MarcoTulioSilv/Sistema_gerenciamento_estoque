@@ -62,6 +62,7 @@ COR_AMBER    = "#BA7517"
 COR_AMBER_BG = "#FAEEDA"
 COR_AMBER_T  = "#854F0B"   # também botão âmbar com texto branco (6,7:1); AMBER dá 3,7:1
 COR_AMBER_BORDA = "#EF9F27"
+COR_AMBER_H  = "#6B3F09"   # hover do botão AMBER_T (9,0:1 com branco)
 
 # ── Sidebar (gui/app.py) ──────────────────────────────────────────────────
 COR_SIDEBAR   = COR_AZUL

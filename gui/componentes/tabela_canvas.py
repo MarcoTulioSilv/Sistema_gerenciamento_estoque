@@ -150,6 +150,7 @@ class TabelaCanvas(ctk.CTkFrame):
         self._marcado_cab = False
 
         self._linhas: list[list] = []
+        self._fundos_linha: list[str | None] = []   # cor própria da linha (None = zebra)
         self._alturas: list[int] = []
         self._larguras: list[int] = [0] * len(colunas)
         self._mensagem: str | None = None
@@ -199,21 +200,29 @@ class TabelaCanvas(ctk.CTkFrame):
 
     # ── API ────────────────────────────────────────────────────────────────
 
-    def adicionar_linhas(self, linhas: list[list]):
-        """Anexa linhas (listas de células, uma por coluna) e desenha só elas."""
+    def adicionar_linhas(self, linhas: list[list], fundos: list[str | None] | None = None):
+        """
+        Anexa linhas (listas de células, uma por coluna) e desenha só elas.
+        `fundos`: cor de fundo própria de cada linha (ex.: destacar saída para
+        manutenção) — None mantém a zebra. A seleção pinta por cima.
+        """
         self._mensagem = None
         self._corpo.delete("mensagem")
+        fundos = list(fundos) if fundos else [None] * len(linhas)
         if not self._larguras_validas():
             self._linhas.extend(linhas)
+            self._fundos_linha.extend(fundos)
             self._agendar_layout()
             return
-        for celulas in linhas:
+        for celulas, fundo in zip(linhas, fundos):
             self._linhas.append(celulas)
+            self._fundos_linha.append(fundo)
             self._desenhar_linha(len(self._linhas) - 1)
         self._atualizar_regiao()
 
     def limpar(self):
         self._linhas.clear()
+        self._fundos_linha.clear()
         self._alturas.clear()
         self._meta.clear()
         self._fundos.clear()
@@ -409,7 +418,7 @@ class TabelaCanvas(ctk.CTkFrame):
         y = sum(self._alturas)
         pad_x, pad_y = self._esc(_PAD_X), self._esc(_PAD_Y)
         tag_linha = f"l{indice}"
-        bg = self._fundo if indice % 2 == 0 else self._zebra
+        bg = self._fundo_da_linha(indice)
         celulas_tags = []
         altura_conteudo = 0
 
@@ -595,11 +604,15 @@ class TabelaCanvas(ctk.CTkFrame):
             return
         c = self._corpo
         selecionada = i in self._selecao
-        bg = self._fundo if i % 2 == 0 else self._zebra
+        bg = self._fundo_da_linha(i)
         c.itemconfigure(self._fundos[i], fill=self._cor_selecao if selecionada else bg)
         c.delete(f"marca{i}")
         if selecionada:
             self._desenhar_marca(i)
+
+    def _fundo_da_linha(self, i: int) -> str:
+        proprio = self._fundos_linha[i] if i < len(self._fundos_linha) else None
+        return proprio or (self._fundo if i % 2 == 0 else self._zebra)
 
     def _desenhar_marca(self, i: int):
         """Barra de cor à esquerda da linha selecionada (não depende só do tom do fundo)."""

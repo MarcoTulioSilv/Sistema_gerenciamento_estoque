@@ -65,6 +65,7 @@ _SEVERIDADE_POR_CLASSIFICACAO = {
     ClassificacaoLeitura.sobra_fora_escopo:    SeveridadeLeitura.atencao,
     ClassificacaoLeitura.sobra_nao_cadastrado: SeveridadeLeitura.atencao,
     ClassificacaoLeitura.bem_baixado:          SeveridadeLeitura.erro,
+    ClassificacaoLeitura.bem_em_manutencao:    SeveridadeLeitura.atencao,
     ClassificacaoLeitura.codigo_ilegivel:      SeveridadeLeitura.erro,
 }
 
@@ -523,6 +524,8 @@ class InventarioService:
           1. resolver_codigo falha → codigo_ilegivel, nada gravado, erro
           2. tombo não existe → sobra_nao_cadastrado em inventario_sobra, atenção
           3. bem situacao='baixado' → bem_baixado, nada gravado, erro
+          3b. bem situacao='em_manutencao' → bem_em_manutencao, nada gravado,
+              atenção (consta fora da clínica; o retorno se registra na T-25)
           4. item já conferido → ja_conferido, nada gravado, ok
              (idempotência via UNIQUE(inventario_id, bem_id))
           5. item na localizacao_esperada == contexto → encontrado, ok
@@ -582,6 +585,18 @@ class InventarioService:
                     tombo=bem.tombo, descricao_bem=bem.descricao,
                     localizacao_lida=nome_loc_atual,
                     mensagem=f"Bem {bem.tombo} está baixado — não pertence a nenhuma sessão de inventário.",
+                )
+
+            # Passo 3b — bem consta fora da clínica, em manutenção (migração 012):
+            # não entra no retrato da sessão; ler aqui significa que voltou
+            # sem o retorno registrado. Avisa, sem gravar nada.
+            if bem.situacao == SituacaoBemEnum.em_manutencao:
+                return self._resultado_leitura(
+                    ClassificacaoLeitura.bem_em_manutencao, codigo_lido,
+                    tombo=bem.tombo, descricao_bem=bem.descricao,
+                    localizacao_lida=nome_loc_atual,
+                    mensagem=(f"Bem {bem.tombo} consta EM MANUTENÇÃO (fora da clínica). "
+                              "Registre o retorno na tela do bem e leia de novo."),
                 )
 
             item = InventarioRepo.buscar_item(s, contexto.inventario_id, bem.id)

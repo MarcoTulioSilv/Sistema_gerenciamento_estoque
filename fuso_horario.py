@@ -25,7 +25,7 @@ USO
         # ou, com fallback para valor ausente:
         texto = formatar(item.conferido_em, "%d/%m/%Y %H:%M")
 """
-from datetime import datetime
+from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
 UTC = ZoneInfo("UTC")
@@ -43,6 +43,18 @@ def para_horario_brasilia(dt: datetime | None) -> datetime | None:
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=UTC)
     return dt.astimezone(BRASILIA)
+
+
+def data_local_para_utc(dia: date) -> datetime:
+    """
+    Data escolhida pelo usuário (calendário de Brasília) → datetime UTC naive
+    para gravar. Hoje vira o instante atual (mantém a ordem real dos eventos
+    do dia); outra data vira meio-dia de Brasília — longe da virada do dia,
+    para a data exibida nunca escorregar para a véspera ou o dia seguinte.
+    """
+    if dia == datetime.now(BRASILIA).date():
+        return datetime.utcnow()
+    return datetime.combine(dia, time(12, 0), BRASILIA).astimezone(UTC).replace(tzinfo=None)
 
 
 def formatar(dt: datetime | None, padrao_strftime: str, vazio: str = "—") -> str:

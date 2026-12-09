@@ -47,6 +47,7 @@ class ClassificacaoLeitura(str, enum.Enum):
     sobra_fora_escopo    = "sobra_fora_escopo"
     sobra_nao_cadastrado = "sobra_nao_cadastrado"
     bem_baixado          = "bem_baixado"
+    bem_em_manutencao    = "bem_em_manutencao"    # consta fora da clínica (migração 012)
     codigo_ilegivel      = "codigo_ilegivel"
 
 
@@ -122,6 +123,45 @@ class DadosManutencao:
     """Payload de registro de manutenção realizada em um bem (RF-38, RN-23)."""
     data_manutencao: date
     descricao: str
+
+
+@dataclass
+class DadosMovimentoManutencao:
+    """
+    Saída do bem para manutenção externa ou retorno (migração 012): data e
+    comentário livre (ex.: empresa, defeito, serviço feito).
+    """
+    data: date
+    comentario: str
+
+
+@dataclass
+class RegistroManutencaoRelatorio:
+    """
+    Linha do relatório de manutenções (T-27): saída para manutenção externa,
+    retorno, ou manutenção feita no local. `tipo`: "saida" | "retorno" | "local".
+    """
+    data: date
+    tipo: str
+    tombo: str
+    descricao_bem: str
+    texto: str
+    usuario: str
+
+
+@dataclass
+class EventoHistoricoBem:
+    """
+    Um item da linha do tempo do bem (T-25): movimentação ou manutenção.
+    `quando` em UTC naive, como no banco; `so_data` marca as manutenções,
+    que só têm data (sem hora).
+    """
+    quando: datetime
+    tipo: str          # valor de TipoMovimentacaoBemEnum ou "manutencao"
+    titulo: str
+    detalhe: str
+    usuario: str
+    so_data: bool = False
 
 
 @dataclass

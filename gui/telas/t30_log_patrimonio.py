@@ -38,7 +38,8 @@ _FILTRO_TIPO = {
     "Bens cadastrados":           {"bem_cadastrado"},
     "Transferências":             {"bem_transferido"},
     "Baixas":                     {"bem_baixado"},
-    "Manutenções":                {"manutencao_registrada"},
+    "Manutenções":                {"manutencao_registrada", "bem_saiu_manutencao",
+                                   "bem_retornou_manutencao"},
     "Sessões de inventário":      {"sessao_aberta", "sessao_fechada", "sessao_cancelada"},
     "Pareamento de dispositivo":  {"dispositivo_pareado"},
 }
@@ -48,6 +49,8 @@ _EVENTO_LABEL = {
     "bem_transferido":       "Bem transferido",
     "bem_baixado":           "Bem baixado",
     "manutencao_registrada": "Manutenção registrada",
+    "bem_saiu_manutencao":   "Saída para manutenção",
+    "bem_retornou_manutencao": "Retorno de manutenção",
     "sessao_aberta":         "Sessão aberta",
     "sessao_fechada":        "Sessão fechada",
     "sessao_cancelada":      "Sessão cancelada",

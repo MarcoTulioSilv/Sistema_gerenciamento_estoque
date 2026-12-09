@@ -17,6 +17,13 @@ from .dto import FiltroBens, DadosBem
 
 logger = logging.getLogger(__name__)
 
+# Prefixo do registro de manutenção gravado pelo retorno de manutenção externa
+# — a linha do tempo da T-25 já mostra o retorno pela movimentação.
+PREFIXO_RETORNO = "Retorno de manutenção externa: "
+
+# Situações que contam como patrimônio ativo nas listagens e relatórios.
+_SITUACOES_ATIVAS = (SituacaoBemEnum.ativo, SituacaoBemEnum.em_manutencao)
+
 
 class BemRepo:
 
@@ -39,7 +46,8 @@ class BemRepo:
             if filtro.situacao:
                 q = q.filter(BemPatrimonial.situacao == SituacaoBemEnum(filtro.situacao))
             elif filtro.apenas_ativos:
-                q = q.filter(BemPatrimonial.situacao == SituacaoBemEnum.ativo)
+                # Em manutenção continua sendo patrimônio ativo — só está fora (migração 012).
+                q = q.filter(BemPatrimonial.situacao.in_(_SITUACOES_ATIVAS))
 
             if filtro.ordenar_por == "localizacao":
                 q = q.join(Localizacao).order_by(Localizacao.setor, Localizacao.sala)
@@ -214,6 +222,75 @@ class BemRepo:
         return bem
 
     @staticmethod
+    def registrar_saida_manutencao(session, bem_id: int, quando: datetime, comentario: str,
+                                   usuario_id: int) -> BemPatrimonial | None:
+        """
+        Bem sai da clínica para manutenção (migração 012). Mesma sessão do
+        chamador (o serviço grava o log na mesma transação). Append-only
+        (RN-11): uma movimentação 'saida_manutencao' com origem = localização
+        do bem; a localização vigente NÃO muda (RN-10) — é para onde ele volta.
+        """
+        bem = session.get(BemPatrimonial, bem_id)
+        if not bem:
+            return None
+        bem.situacao = SituacaoBemEnum.em_manutencao
+        session.add(MovimentacaoBem(
+            bem_id=bem.id, tipo=TipoMovimentacaoBemEnum.saida_manutencao,
+            localizacao_origem_id=bem.localizacao_id, motivo=comentario,
+            usuario_id=usuario_id, data_hora=quando,
+        ))
+        session.flush()
+        _ = bem.localizacao
+        session.expunge(bem)
+        return bem
+
+    @staticmethod
+    def registrar_retorno_manutencao(session, bem_id: int, quando: datetime, dia: date,
+                                     comentario: str, usuario_id: int) -> BemPatrimonial | None:
+        """
+        Bem volta da manutenção: situação 'ativo', movimentação
+        'retorno_manutencao' (destino = localização vigente) e o serviço
+        entra no histórico de manutenção (manutencao_bem, RN-23) — assim a
+        "última manutenção" e a T-29 passam a mostrá-lo.
+        """
+        bem = session.get(BemPatrimonial, bem_id)
+        if not bem:
+            return None
+        bem.situacao = SituacaoBemEnum.ativo
+        session.add(MovimentacaoBem(
+            bem_id=bem.id, tipo=TipoMovimentacaoBemEnum.retorno_manutencao,
+            localizacao_destino_id=bem.localizacao_id, motivo=comentario,
+            usuario_id=usuario_id, data_hora=quando,
+        ))
+        session.add(ManutencaoBem(
+            bem_id=bem.id, data_manutencao=dia,
+            descricao=f"{PREFIXO_RETORNO}{comentario}"[:500],
+            usuario_id=usuario_id, registrado_em=datetime.utcnow(),
+        ))
+        session.flush()
+        _ = bem.localizacao
+        session.expunge(bem)
+        return bem
+
+    @staticmethod
+    def buscar_ultima_movimentacao(bem_id: int, tipo: TipoMovimentacaoBemEnum) -> MovimentacaoBem | None:
+        """Movimentação mais recente do tipo dado (ex.: a saída em aberto, o último retorno)."""
+        with get_read_session() as s:
+            mov = (s.query(MovimentacaoBem)
+                   .options(joinedload(MovimentacaoBem.usuario))
+                   .filter(MovimentacaoBem.bem_id == bem_id, MovimentacaoBem.tipo == tipo)
+                   .order_by(MovimentacaoBem.data_hora.desc(), MovimentacaoBem.id.desc())
+                   .first())
+            if mov:
+                s.expunge(mov)
+            return mov
+
+    @staticmethod
+    def buscar_saida_manutencao_aberta(bem_id: int) -> MovimentacaoBem | None:
+        """Última saída para manutenção do bem — a que está em aberto quando situacao='em_manutencao'."""
+        return BemRepo.buscar_ultima_movimentacao(bem_id, TipoMovimentacaoBemEnum.saida_manutencao)
+
+    @staticmethod
     def buscar_baixa(bem_id: int) -> BaixaBem | None:
         """Dados da baixa (motivo, MTR, laudo etc.) de um bem já baixado — para exibição em T-25."""
         with get_read_session() as s:
@@ -259,7 +336,8 @@ class BemRepo:
             if filtro.situacao:
                 q = q.filter(BemPatrimonial.situacao == SituacaoBemEnum(filtro.situacao))
             elif filtro.apenas_ativos:
-                q = q.filter(BemPatrimonial.situacao == SituacaoBemEnum.ativo)
+                # Em manutenção continua sendo patrimônio ativo — só está fora (migração 012).
+                q = q.filter(BemPatrimonial.situacao.in_(_SITUACOES_ATIVAS))
 
             q = q.order_by(BemPatrimonial.tombo)
             if filtro.limite:

@@ -32,6 +32,8 @@ COR_VENCIDO_FONT = "A32D2D"   # vermelho escuro
 COR_LINHA_ALT    = "F2F1ED"   # cinza claro (linhas alternadas)
 COR_AMBER_FILL   = "FAEEDA"   # âmbar claro
 COR_AMBER_FONT   = "854F0B"   # âmbar escuro
+COR_VERDE_FILL   = "EAF3DE"   # verde claro
+COR_VERDE_FONT   = "27500A"   # verde escuro
 
 # Reverso do rótulo humanizado exibido na tela/planilha (tipo.value.replace
 # ("_"," ").title()) para o enum — usado para filtrar por tipo selecionado
@@ -124,6 +126,7 @@ def _wb_styles():
         "hf": header_fill, "hft": header_font, "ha": header_align,
         "vf": venc_fill,   "vft": venc_font,
         "af": amber_fill,  "aft": amber_font,
+        "gf": PatternFill("solid", fgColor=COR_VERDE_FILL), "gft": Font(color=COR_VERDE_FONT, size=10),
         "alt": alt_fill,   "nf": norm_font,
         "center": center,  "left": left,
         "border": thin_border,
@@ -787,7 +790,8 @@ class XlsxBuilder:
         ws.title = "Bens ativos"
         st = _wb_styles()
 
-        colunas = [("Tombo", 16), ("Descrição", 45), ("Marca/modelo", 25), ("Nota fiscal", 18)]
+        colunas = [("Tombo", 16), ("Descrição", 45), ("Marca/modelo", 25), ("Nota fiscal", 18),
+                   ("Situação", 18)]
 
         # Coluna A reservada pro logo; título desloca uma coluna (B1:E1)
         ws.row_dimensions[1].height = 25
@@ -822,6 +826,7 @@ class XlsxBuilder:
 
             _aplicar_linha(ws, row, [
                 bem.tombo, bem.descricao, bem.marca_modelo or "—", bem.nota_fiscal or "—",
+                "Manutenção" if bem.situacao.value == "em_manutencao" else "Ativo",
             ], st)
             row += 1
 
@@ -836,6 +841,7 @@ class XlsxBuilder:
     _TIPO_MOV_LABEL = {
         "cadastro": "Cadastro", "transferencia": "Transferência",
         "ajuste_inventario": "Ajuste de inventário", "baixa": "Baixa",
+        "saida_manutencao": "Saída para manutenção", "retorno_manutencao": "Retorno de manutenção",
     }
 
     @staticmethod
@@ -862,7 +868,10 @@ class XlsxBuilder:
 
         _aplicar_header(ws, colunas, st, row_idx=2)
 
+        # Saída para manutenção em âmbar, retorno em verde (migração 012).
+        destaque = {"saida_manutencao": (st["af"], st["aft"]), "retorno_manutencao": (st["gf"], st["gft"])}
         for i, mov in enumerate(movs, 3):
+            fill, font = destaque.get(mov.tipo.value, (None, None))
             _aplicar_linha(ws, i, [
                 formatar(mov.data_hora, "%d/%m/%Y %H:%M"),
                 mov.bem.tombo,
@@ -872,7 +881,7 @@ class XlsxBuilder:
                 mov.localizacao_destino.nome_completo if mov.localizacao_destino else "—",
                 mov.motivo or "—",
                 mov.usuario.nome,
-            ], st)
+            ], st, fill=fill, font=font)
 
         ws.freeze_panes = "A3"
         caminho = XlsxBuilder._nome_arquivo("historico_movimentacao_patrimonio")
@@ -932,17 +941,23 @@ class XlsxBuilder:
 
     # ── 10. Manutenções (MOD-07, T-27/RF-35) ─────────────────────────────────
 
+    _TIPO_MANUTENCAO_LABEL = {"saida": "Saída", "retorno": "Retorno", "local": "No local"}
+
     @staticmethod
     def relatorio_manutencoes(manutencoes: list) -> Path:
-        """Manutenções realizadas em bens patrimoniais — todo o histórico ou um período."""
+        """
+        Manutenções de bens patrimoniais — todo o histórico ou um período.
+        `manutencoes`: RegistroManutencaoRelatorio (saídas, retornos e
+        manutenções no local). Saída em âmbar, retorno em verde.
+        """
         wb = Workbook()
         ws = wb.active
         ws.title = "Manutenções"
         st = _wb_styles()
 
         colunas = [
-            ("Tombo", 16), ("Descrição", 40), ("Data manutenção", 16),
-            ("Serviço realizado", 50), ("Registrado por", 20),
+            ("Tombo", 16), ("Descrição", 40), ("Data", 14), ("Tipo", 12),
+            ("Comentário / serviço", 50), ("Registrado por", 20),
         ]
 
         # Coluna A reservada pro logo; título desloca uma coluna (B1:F1)
@@ -956,11 +971,13 @@ class XlsxBuilder:
 
         _aplicar_header(ws, colunas, st, row_idx=2)
 
-        for i, m in enumerate(manutencoes, 3):
+        destaque = {"saida": (st["af"], st["aft"]), "retorno": (st["gf"], st["gft"])}
+        for i, r in enumerate(manutencoes, 3):
+            fill, font = destaque.get(r.tipo, (None, None))
             _aplicar_linha(ws, i, [
-                m.bem.tombo, m.bem.descricao, m.data_manutencao.strftime("%d/%m/%Y"),
-                m.descricao, m.usuario.nome,
-            ], st)
+                r.tombo, r.descricao_bem, r.data.strftime("%d/%m/%Y"),
+                XlsxBuilder._TIPO_MANUTENCAO_LABEL.get(r.tipo, r.tipo), r.texto, r.usuario,
+            ], st, fill=fill, font=font)
 
         ws.freeze_panes = "A3"
         caminho = XlsxBuilder._nome_arquivo("manutencoes")

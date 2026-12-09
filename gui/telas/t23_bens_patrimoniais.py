@@ -35,11 +35,13 @@ _SITUACAO_LABEL = {
     "ativo": "Ativo",
     "em_apuracao": "Em apuração",
     "baixado": "Baixado",
+    "em_manutencao": "Manutenção",
 }
 _SITUACAO_COR = {
-    "Ativo":        (COR_VERDE_BG, COR_VERDE_T),
-    "Em apuração":  (COR_AMBER_BG, COR_AMBER_T),
-    "Baixado":      (COR_VERM_BG, COR_VERM),
+    "Ativo":         (COR_VERDE_BG, COR_VERDE_T),
+    "Em apuração":   (COR_AMBER_BG, COR_AMBER_T),
+    "Baixado":       (COR_VERM_BG, COR_VERM),
+    "Manutenção":    (COR_AMBER_BG, COR_AMBER_T),  # fora da clínica (5,9:1)
 }
 
 # Larguras mínimas na escala 1,0; as colunas com peso dividem a sobra e
@@ -47,20 +49,23 @@ _SITUACAO_COR = {
 _COLUNAS = [
     Coluna("",                44),
     Coluna("Tombo",           96),
-    Coluna("Descrição",      136, peso=3),
+    Coluna("Descrição",      128, peso=3),
     Coluna("Marca / modelo", 100, peso=2),
-    Coluna("Localização",    136, peso=3),
-    Coluna("Situação",       108, alinhar="center"),
+    Coluna("Localização",    128, peso=3),
+    Coluna("Situação",       124, alinhar="center"),
     Coluna("Etiqueta",        92, alinhar="center"),
     Coluna("Manutenção",     112, alinhar="center"),
     Coluna("Ação",            84, alinhar="center"),
 ]
 
+# Situações aceitas por opção do filtro. "Ativos" inclui os bens em
+# manutenção: continuam patrimônio ativo, só estão fora da clínica (selo azul).
 _FILTRO_SITUACAO = {
-    "Ativos": ("ativo", True),
-    "Em apuração": ("em_apuracao", False),
-    "Baixados": ("baixado", False),
-    "Todas": (None, False),
+    "Ativos": {"ativo", "em_manutencao"},
+    "Manutenção": {"em_manutencao"},
+    "Em apuração": {"em_apuracao"},
+    "Baixados": {"baixado"},
+    "Todas": None,
 }
 
 _FILTRO_MANUTENCAO = ["Todas", "Sem registro", "até 3 meses", "até 6 meses", "mais de um ano"]
@@ -220,7 +225,7 @@ class TelaBensPatrimoniais(ctk.CTkFrame):
         busca = self._entry_busca.get().lower().strip()
         loc_label = self._opt_localizacao.get()
         situacao_opt = self._opt_situacao.get()
-        situacao_alvo, _ = _FILTRO_SITUACAO.get(situacao_opt, (None, False))
+        situacoes_aceitas = _FILTRO_SITUACAO.get(situacao_opt)
         manutencao_opt = self._opt_manutencao.get()
         etiqueta_opt = self._opt_etiqueta.get()
         hoje = date.today()
@@ -231,7 +236,7 @@ class TelaBensPatrimoniais(ctk.CTkFrame):
                 continue
             if loc_label != "Todas as localizações" and (not bem.localizacao or bem.localizacao.nome_completo != loc_label):
                 continue
-            if situacao_alvo and bem.situacao.value != situacao_alvo:
+            if situacoes_aceitas and bem.situacao.value not in situacoes_aceitas:
                 continue
             if etiqueta_opt == "Nunca impressa" and bem.etiqueta_impressa_em is not None:
                 continue

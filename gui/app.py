@@ -78,6 +78,34 @@ def _safe_set_scaling(self, *args, **kwargs):
 
 DropdownMenu._set_scaling = _safe_set_scaling
 
+
+def _caminho_icone() -> str:
+    """assets/Logo_Uro_sem_Nome.ico — no executável (PyInstaller) fica em sys._MEIPASS."""
+    raiz = getattr(sys, "_MEIPASS", None) if getattr(sys, "frozen", False) else None
+    raiz = raiz or os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    return os.path.join(raiz, "assets", "Logo_Uro_sem_Nome.ico")
+
+
+_CAMINHO_ICONE = _caminho_icone()
+
+
+def _trocar_icone_ctk(metodo):
+    """
+    O CustomTkinter põe o próprio ícone azul em toda CTkToplevel (200 ms depois
+    de criá-la, sem checar nada) — popups do SCE apareciam com ícone de outro
+    programa. Troca esse caminho pelo ícone do SCE.
+    """
+    def _iconbitmap(self, bitmap=None, default=None):
+        if bitmap and os.path.basename(str(bitmap)) == "CustomTkinter_icon_Windows.ico" \
+                and os.path.exists(_CAMINHO_ICONE):
+            bitmap = _CAMINHO_ICONE
+        return metodo(self, bitmap, default)
+    return _iconbitmap
+
+
+ctk.CTkToplevel.iconbitmap = _trocar_icone_ctk(ctk.CTkToplevel.iconbitmap)
+ctk.CTkToplevel.wm_iconbitmap = _trocar_icone_ctk(ctk.CTkToplevel.wm_iconbitmap)
+
 _original_button_clicked = CTkButton._clicked
 
 def _safe_button_clicked(self, event=None):
@@ -144,32 +172,15 @@ class SCEApp(ctk.CTk):
             self.after(0, lambda: self.state("zoomed"))
         self.configure(fg_color=COR_CINZA_E)
 
-        def aplicar_icone():
-            # 1. Mapeamento blindado da pasta raiz
-            if getattr(sys, 'frozen', False):
-                caminho_raiz = sys._MEIPASS
-            else:
-                caminho_raiz = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-                
-            caminho_ico = os.path.join(caminho_raiz, "assets", "Logo_Uro_sem_Nome.ico")
-            caminho_png = os.path.join(caminho_raiz, "assets", "logo_Centro_Uro_Nefrologia_sem_fundo_sem_letras.png")
-            
+        # Ícone do SCE já na criação da janela. Só o .ico (todos os tamanhos):
+        # antes um iconphoto com o PNG do logotipo (traço preto sobre
+        # transparente) sobrescrevia o .ico e o ícone sumia na barra de tarefas.
+        # `default=` vale também para as janelas criadas depois.
+        if os.path.exists(_CAMINHO_ICONE):
             try:
-                # Tentativa 1: Método nativo do Windows (.ico)
-                if os.path.exists(caminho_ico):
-                    self.iconbitmap(caminho_ico)
-                    self.wm_iconbitmap(caminho_ico)
-                
-                # Tentativa 2: O Fallback invencível do Tkinter (.png)
-                # O CustomTkinter respeita muito mais imagens injetadas via iconphoto
-                if os.path.exists(caminho_png):
-                    img = tk.PhotoImage(file=caminho_png)
-                    self.iconphoto(False, img)
-            except Exception as e:
-                logger.error("Erro ao forçar o ícone: %s", e)
-
-        # Atrasa a aplicação do ícone para 200ms DEPOIS que o CustomTkinter maximizar a tela
-        self.after(200, aplicar_icone)
+                self.iconbitmap(_CAMINHO_ICONE, default=_CAMINHO_ICONE)
+            except tk.TclError as e:
+                logger.error("Erro ao aplicar o ícone: %s", e)
         # ------------------------------------
         # Estado dee sessão
         self.usuario_logado = None #objeto do usuário logado

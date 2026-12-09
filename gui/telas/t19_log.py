@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta
 import customtkinter as ctk
 
 from fuso_horario import formatar
+from gui.componentes.calendario import adicionar_calendario_periodo
 from gui.componentes.form_widgets import FeedbackBanner
 from gui.componentes.tabela_canvas import TabelaCanvas, Coluna, Texto, Selo
 from Modulo_02_estoque import EstoqueService
@@ -96,6 +97,7 @@ class TelaLog(ctk.CTkFrame):
                                         placeholder_text="DD/MM/AAAA")
         self._entry_fim.insert(0, date.today().strftime("%d/%m/%Y"))
         self._entry_fim.pack(side="left", padx=(4, 12))
+        adicionar_calendario_periodo(self._entry_ini, self._entry_fim, cor=COR_AZUL_M)
 
         self._opt_tipo = ctk.CTkOptionMenu(
             filt, values=_TIPOS_FILTRO, width=180, height=30, corner_radius=6,

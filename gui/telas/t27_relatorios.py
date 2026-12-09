@@ -16,8 +16,9 @@ import customtkinter as ctk
 
 from fuso_horario import formatar
 
+from gui.componentes.calendario import adicionar_calendario_periodo
 from gui.componentes.form_widgets import FeedbackBanner
-from gui.componentes.tabela_scroll import TabelaScroll
+from gui.componentes.tabela_canvas import TabelaCanvas, Coluna, Texto
 from gui.componentes.filtro_multiselect import FiltroMultiSelect
 from Modulo_07_patrimonio import PatrimonioService, InventarioService, PatrimonioError
 
@@ -25,8 +26,8 @@ logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
     FONTE_TITULO, ALTURA_OPCAO, ALTURA_TOPBAR, COR_BRANCO, COR_CINZA_B, COR_CINZA_E,
-    COR_PETROLEO, COR_PETROLEO_L, COR_PETROLEO_M, COR_TEXTO, COR_TEXTO_AUX, COR_TEXTO_FORTE,
-    COR_VERM, FONTE_AUX, FONTE_CORPO, FONTE_ROTULO, fonte,
+    COR_PETROLEO, COR_PETROLEO_L, COR_PETROLEO_M, COR_TEXTO_AUX, COR_TEXTO_FORTE, FONTE_AUX,
+    FONTE_CORPO, FONTE_ROTULO, fonte,
 )
 
 _TIPOS = [
@@ -182,6 +183,7 @@ class TelaRelatoriosPatrimonio(ctk.CTkFrame):
         campo_fim = ctk.CTkEntry(self._area_filtros, placeholder_text="dd/mm/aaaa", width=110, height=32)
         campo_fim.insert(0, date.today().strftime("%d/%m/%Y"))
         campo_fim.pack(side="left")
+        adicionar_calendario_periodo(campo_ini, campo_fim, cor=COR_PETROLEO_M)
         return campo_ini, campo_fim
 
     def _rotulo_sessao(self, sessao) -> str:
@@ -394,8 +396,8 @@ class TelaRelatoriosPatrimonio(ctk.CTkFrame):
 class _PainelVisualizacaoRelatorio(ctk.CTkFrame):
     """
     Painel flutuante de pré-visualização — mesma tabela que viraria XLSX,
-    renderizada via TabelaScroll (cabeçalho+linhas na mesma grade, scroll
-    vertical e horizontal reais). Tem seus próprios botões Enviar/Gerar,
+    desenhada com TabelaCanvas (rápida com centenas de linhas, seleção de
+    linhas e Ctrl+C). Tem seus próprios botões Enviar/Gerar,
     chamando as mesmas funções de serviço da tela principal.
     """
 
@@ -419,26 +421,17 @@ class _PainelVisualizacaoRelatorio(ctk.CTkFrame):
                     text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX)
                     ).pack(anchor="w", padx=16, pady=(0, 6))
 
-        tabela = TabelaScroll(self, fg_color_grade=COR_BRANCO,
-                              border_width=1, border_color=COR_CINZA_B, corner_radius=0)
+        # Lista desenhada num canvas: relatórios com centenas de linhas abrem
+        # na hora, e as linhas podem ser selecionadas / copiadas (Ctrl+C).
+        # A largura de cada coluna do relatório vira mínimo e peso.
+        tabela = TabelaCanvas(self, [Coluna(nome, max(80, int(largura * 0.7)), peso=max(1, largura // 100))
+                                     for nome, largura in colunas],
+                              copiavel=True, cor_selecao=COR_PETROLEO_L, cor_marca_selecao=COR_PETROLEO_M)
         tabela.pack(fill="both", expand=True, padx=16, pady=(0, 8))
-        grade = tabela.grade
-        for col, (_, largura) in enumerate(colunas):
-            grade.grid_columnconfigure(col, minsize=largura)
-        for col, (nome, _) in enumerate(colunas):
-            ctk.CTkLabel(grade, text=nome.upper(), text_color=COR_TEXTO_AUX, corner_radius=6,
-                        font=fonte(FONTE_ROTULO, negrito=True), fg_color=COR_PETROLEO_L,
-                        anchor="center").grid(row=0, column=col, padx=8, pady=6, sticky="nsew")
         if not linhas:
-            ctk.CTkLabel(grade, text="Nenhum registro encontrado.", text_color=COR_VERM,
-                        font=fonte(FONTE_CORPO)
-                        ).grid(row=1, column=0, columnspan=len(colunas), pady=20)
-        for i, linha in enumerate(linhas, 1):
-            bg = COR_BRANCO if i % 2 == 1 else COR_CINZA_E
-            for col, val in enumerate(linha):
-                ctk.CTkLabel(grade, text=str(val), text_color=COR_TEXTO, fg_color=bg, corner_radius= 6,
-                            font=fonte(FONTE_AUX), anchor="w"
-                            ).grid(row=i, column=col, padx=8, pady=4, sticky="nsew")
+            tabela.mostrar_mensagem("Nenhum registro encontrado.")
+        else:
+            tabela.adicionar_linhas([[Texto(str(v)) for v in linha] for linha in linhas])
 
         rodape = ctk.CTkFrame(self, fg_color="transparent")
         rodape.pack(fill="x", padx=16, pady=(0, 14))

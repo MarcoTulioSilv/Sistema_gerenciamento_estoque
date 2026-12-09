@@ -185,7 +185,8 @@ class TelaBensPatrimoniais(ctk.CTkFrame):
 
         # Lista desenhada num canvas (TabelaCanvas): widgets por célula
         # travavam o scroll infinito e o A+/A- por segundos.
-        self._tabela = TabelaCanvas(self, _COLUNAS,
+        self._tabela = TabelaCanvas(self, _COLUNAS, cor_selecao=COR_PETROLEO_L,
+                                    cor_marca_selecao=COR_PETROLEO_M,
                                     marcador_cabecalho=self._alternar_selecao_pagina)
         self._tabela.pack(fill="both", expand=True, padx=16, pady=(0, 0))
 

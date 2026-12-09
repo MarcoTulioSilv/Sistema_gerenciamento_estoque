@@ -14,9 +14,9 @@ from Modulo_07_patrimonio import PatrimonioService, PatrimonioError, Localizacao
 logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    COR_VERM_H, ALTURA_CONTROLE, FONTE_TITULO, ALTURA_TOPBAR, COR_BRANCO, COR_CINZA_B,
-    COR_CINZA_E, COR_NEUTRO_BG, COR_PETROLEO, COR_PETROLEO_M, COR_TEXTO, COR_TEXTO_SEC,
-    COR_VERDE_BG, COR_VERDE_T, COR_VERM, FONTE_CORPO, FONTE_SECAO, fonte,
+    COR_PETROLEO_L, COR_VERM_H, ALTURA_CONTROLE, FONTE_TITULO, ALTURA_TOPBAR, COR_BRANCO,
+    COR_CINZA_B, COR_CINZA_E, COR_NEUTRO_BG, COR_PETROLEO, COR_PETROLEO_M, COR_TEXTO,
+    COR_TEXTO_SEC, COR_VERDE_BG, COR_VERDE_T, COR_VERM, FONTE_CORPO, FONTE_SECAO, fonte,
 )
 
 # Larguras mínimas na escala 1,0; as colunas com peso dividem a sobra.
@@ -60,7 +60,8 @@ class TelaLocalizacoes(ctk.CTkFrame):
         self._banner.pack(fill="x", padx=16, pady=(8, 0))
 
         # Lista desenhada num canvas (TabelaCanvas) — leve no A+/A-.
-        self._tabela = TabelaCanvas(self, _COLUNAS)
+        self._tabela = TabelaCanvas(self, _COLUNAS, cor_selecao=COR_PETROLEO_L,
+                                    cor_marca_selecao=COR_PETROLEO_M)
         self._tabela.pack(fill="both", expand=True, padx=16, pady=(10, 16))
 
     # ── Dados ─────────────────────────────────────────────────────────────────

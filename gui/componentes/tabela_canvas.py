@@ -27,6 +27,12 @@ USO
     tabela.limpar()                 # remove as linhas, mantém cabeçalho
     tabela.fracao_final_visivel()   # 0..1 — para o scroll infinito
 
+    Seleção de linhas (para facilitar a leitura): clique seleciona uma linha
+    (de novo, desmarca), Ctrl+clique acrescenta/retira, Shift+clique seleciona
+    o intervalo. Ctrl+C copia as linhas selecionadas (com o cabeçalho),
+    separadas por tabulação — cola direto no Excel. Clique em botão ou caixa
+    de seleção da linha não mexe na seleção. É só visual: não muda dado.
+
     Colunas: (título, largura mínima, peso) em unidades da escala 1,0. As
     colunas com peso dividem a sobra da largura e quebram o texto; a rolagem
     lateral só aparece se nem as mínimas couberem. O cabeçalho fica fixo.
@@ -42,9 +48,12 @@ from typing import Callable
 import customtkinter as ctk
 from customtkinter import ThemeManager
 
+import bisect
+
 from gui.componentes.tema import (
-    COR_BRANCO, COR_CINZA_B, COR_CINZA_E, COR_PETROLEO, COR_PETROLEO_L, COR_PETROLEO_T,
-    COR_TEXTO, COR_TEXTO_AUX, COR_TEXTO_DESAB, FONTE_CORPO, FONTE_ROTULO, FONTE_MONO,
+    COR_AZUL_L, COR_AZUL_M, COR_BRANCO, COR_CINZA_B, COR_CINZA_E, COR_PETROLEO, COR_PETROLEO_L,
+    COR_PETROLEO_T, COR_TEXTO, COR_TEXTO_AUX, COR_TEXTO_DESAB, FONTE_CORPO, FONTE_ROTULO,
+    FONTE_MONO,
 )
 
 # Medidas na escala 1,0
@@ -129,7 +138,8 @@ class TabelaCanvas(ctk.CTkFrame):
 
     def __init__(self, master, colunas: list[Coluna], fundo: str = COR_BRANCO,
                  zebra: str = COR_CINZA_E, marcador_cabecalho: Callable[[bool], None] | None = None,
-                 copiavel: bool = False, **kwargs):
+                 copiavel: bool = False, cor_selecao: str = COR_AZUL_L,
+                 cor_marca_selecao: str = COR_AZUL_M, altura: int | None = None, **kwargs):
         kwargs.setdefault("border_width", 1)
         kwargs.setdefault("border_color", COR_CINZA_B)
         kwargs.setdefault("corner_radius", 0)
@@ -150,10 +160,20 @@ class TabelaCanvas(ctk.CTkFrame):
         self._seq = 0
         self._rolagem_pendente: float | None = None
         self._meta: dict[int, dict] = {}   # item de texto -> dados para auditoria
+        # Seleção de linhas (só visual) — ver docstring do módulo.
+        self._cor_selecao, self._cor_marca = cor_selecao, cor_marca_selecao
+        self._selecao: set[int] = set()
+        self._ancora: int | None = None
+        self._fundos: list[int] = []        # retângulo de fundo de cada linha
+        self._inicios: list[int] = []       # y do topo de cada linha (para achar a linha clicada)
 
         borda = kwargs["border_width"]
         self._cab = tk.Canvas(self, height=1, bg=fundo, highlightthickness=0, bd=0)
-        self._corpo = tk.Canvas(self, bg=fundo, highlightthickness=0, bd=0)
+        # `altura` (escala 1,0) fixa a área das linhas — para a lista dentro de
+        # um cartão numa tela com rolagem; sem ela, ocupa o espaço que receber.
+        self._altura_fixa = altura
+        self._corpo = tk.Canvas(self, bg=fundo, highlightthickness=0, bd=0,
+                                height=self._esc(altura) if altura else 1)
         self._vsb = ctk.CTkScrollbar(self, orientation="vertical", command=self._corpo.yview)
         self._hsb = ctk.CTkScrollbar(self, orientation="horizontal", command=self._rolar_x)
         self._corpo.configure(yscrollcommand=self._vsb.set, xscrollcommand=self._hsb.set)
@@ -171,6 +191,9 @@ class TabelaCanvas(ctk.CTkFrame):
             # Substitui a seleção de texto que as células CTkEntry somente-
             # leitura davam (ex.: copiar EAN): duplo clique copia a célula.
             self._corpo.bind("<Double-Button-1>", self._copiar_celula)
+        self._corpo.bind("<Button-1>", self._clique_linha, add="+")
+        self._corpo.bind("<Control-c>", self._copiar_selecao)
+        self._corpo.bind("<Control-C>", self._copiar_selecao)
         self._corpo.bind("<Enter>", self._ativar_roda)
         self._corpo.bind("<Leave>", self._desativar_roda)
 
@@ -193,6 +216,10 @@ class TabelaCanvas(ctk.CTkFrame):
         self._linhas.clear()
         self._alturas.clear()
         self._meta.clear()
+        self._fundos.clear()
+        self._inicios.clear()
+        self._selecao.clear()
+        self._ancora = None
         self._mensagem = None
         self._corpo.delete("all")
         self._corpo.yview_moveto(0)
@@ -227,6 +254,11 @@ class TabelaCanvas(ctk.CTkFrame):
         self._marcado_cab = marcado
         self._desenhar_cabecalho()
 
+    def atualizar_linhas(self, linhas: list[list]):
+        """Troca o conteúdo das linhas (mesma quantidade) e redesenha, mantendo a seleção."""
+        self._linhas = list(linhas)
+        self.redesenhar()
+
     def redesenhar(self):
         """Redesenha tudo a partir dos dados (ex.: depois de mudar o estado de marcadores)."""
         self._ultimo_layout = None
@@ -236,6 +268,10 @@ class TabelaCanvas(ctk.CTkFrame):
     def total_linhas(self) -> int:
         return len(self._linhas)
 
+    @property
+    def linhas_selecionadas(self) -> list[int]:
+        return sorted(self._selecao)
+
     # ── Escala e fontes ────────────────────────────────────────────────────
 
     def _set_scaling(self, new_widget_scaling, new_window_scaling):
@@ -244,6 +280,8 @@ class TabelaCanvas(ctk.CTkFrame):
         super()._set_scaling(new_widget_scaling, new_window_scaling)
         for (tamanho, _, _), f in self._fontes.items():
             f.configure(size=-round(tamanho * new_widget_scaling))
+        if self._altura_fixa:
+            self._corpo.configure(height=round(self._altura_fixa * new_widget_scaling))
         self._ultimo_layout = None
         self._agendar_layout()
 
@@ -299,6 +337,8 @@ class TabelaCanvas(ctk.CTkFrame):
         self._corpo.delete("all")
         self._meta.clear()
         self._alturas.clear()
+        self._fundos.clear()
+        self._inicios.clear()
         for i in range(len(self._linhas)):
             self._desenhar_linha(i)
         if self._mensagem:
@@ -410,10 +450,16 @@ class TabelaCanvas(ctk.CTkFrame):
             dy = (altura_conteudo - h) / 2
             if dy:
                 c.move(tag, 0, dy)
-        fundo = c.create_rectangle(0, y, sum(self._larguras), y + altura, fill=bg, width=0,
+        selecionada = indice in self._selecao
+        fundo = c.create_rectangle(0, y, sum(self._larguras), y + altura,
+                                   fill=self._cor_selecao if selecionada else bg, width=0,
                                    tags=(tag_linha,))
         c.tag_lower(fundo)
+        self._fundos.append(fundo)
+        self._inicios.append(y)
         self._alturas.append(altura)
+        if selecionada:
+            self._desenhar_marca(indice)
 
     def _desenhar_selo(self, cx, topo, selo: Selo, tags, bg):
         c = self._corpo
@@ -509,6 +555,78 @@ class TabelaCanvas(ctk.CTkFrame):
     def _alternar_marcador(self, celula: Marcador, valor: bool):
         celula.marcado = valor
         celula.ao_alternar(valor)
+
+    # ── Seleção de linhas ──────────────────────────────────────────────────
+
+    def _linha_em(self, y_canvas: float) -> int | None:
+        i = bisect.bisect_right(self._inicios, y_canvas) - 1
+        if 0 <= i < len(self._alturas) and y_canvas < self._inicios[i] + self._alturas[i]:
+            return i
+        return None
+
+    def _clique_linha(self, e):
+        c = self._corpo
+        # Foco para o Ctrl+C chegar à lista — depois do clique terminar: o
+        # SCEApp tira o foco de tudo que não é campo de texto num bind_all.
+        self.after_idle(c.focus_set)
+        # Botões ("b<n>") e caixas de seleção ("g<n>") têm ação própria.
+        for item in c.find_withtag("current"):
+            if any(t[0] in "bg" and t[1:].isdigit() for t in c.gettags(item)):
+                return
+        i = self._linha_em(c.canvasy(e.y))
+        if i is None:
+            return
+        ctrl, shift = bool(e.state & 0x0004), bool(e.state & 0x0001)
+        if shift and self._ancora is not None:
+            a, b = sorted((self._ancora, i))
+            nova = set(range(a, b + 1)) | (self._selecao if ctrl else set())
+        elif ctrl:
+            nova = self._selecao ^ {i}
+            self._ancora = i
+        else:
+            nova = set() if self._selecao == {i} else {i}
+            self._ancora = i
+        for j in self._selecao ^ nova:
+            self._selecao.symmetric_difference_update({j})
+            self._pintar_linha(j)
+
+    def _pintar_linha(self, i: int):
+        if i >= len(self._fundos):
+            return
+        c = self._corpo
+        selecionada = i in self._selecao
+        bg = self._fundo if i % 2 == 0 else self._zebra
+        c.itemconfigure(self._fundos[i], fill=self._cor_selecao if selecionada else bg)
+        c.delete(f"marca{i}")
+        if selecionada:
+            self._desenhar_marca(i)
+
+    def _desenhar_marca(self, i: int):
+        """Barra de cor à esquerda da linha selecionada (não depende só do tom do fundo)."""
+        y = self._inicios[i]
+        self._corpo.create_rectangle(0, y, self._esc(4), y + self._alturas[i], fill=self._cor_marca,
+                                     width=0, tags=(f"marca{i}", f"l{i}"))
+
+    @staticmethod
+    def _texto_celula(celula) -> str:
+        if isinstance(celula, (Texto, Selo)):
+            return celula.texto.replace("\t", " ").replace("\n", " ")
+        return ""
+
+    def _copiar_selecao(self, _e=None):
+        if not self._selecao:
+            return
+        cabecalho = [c.titulo for c in self._colunas]
+        linhas = ["\t".join(cabecalho)]
+        for i in sorted(self._selecao):
+            linhas.append("\t".join(self._texto_celula(c) for c in self._linhas[i]))
+        self.clipboard_clear()
+        self.clipboard_append("\n".join(linhas))
+        c = self._corpo
+        y = self._inicios[min(self._selecao)] if self._inicios else 0
+        self._mostrar_aviso(c.canvasx(c.winfo_width() / 2), max(y, c.canvasy(0)) + self._esc(30),
+                            f"{len(self._selecao)} linha(s) copiada(s)")
+        return "break"
 
     # ── Copiar (duplo clique) ──────────────────────────────────────────────
 

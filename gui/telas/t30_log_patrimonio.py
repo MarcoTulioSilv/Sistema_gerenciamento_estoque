@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta
 import customtkinter as ctk
 
 from fuso_horario import formatar
+from gui.componentes.calendario import adicionar_calendario_periodo
 from gui.componentes.form_widgets import FeedbackBanner
 from gui.componentes.tabela_canvas import TabelaCanvas, Coluna, Texto
 from Modulo_07_patrimonio import PatrimonioService, PatrimonioError
@@ -18,8 +19,9 @@ from Modulo_07_patrimonio import PatrimonioService, PatrimonioError
 logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    COR_PETROLEO, ALTURA_CONTROLE, FONTE_TITULO, ALTURA_TOPBAR, COR_BRANCO, COR_CINZA_B,
-    COR_CINZA_E, COR_PETROLEO_M, COR_TEXTO, COR_TEXTO_AUX, FONTE_AUX, FONTE_CORPO, fonte,
+    COR_PETROLEO_L, COR_PETROLEO, ALTURA_CONTROLE, FONTE_TITULO, ALTURA_TOPBAR, COR_BRANCO,
+    COR_CINZA_B, COR_CINZA_E, COR_PETROLEO_M, COR_TEXTO, COR_TEXTO_AUX, FONTE_AUX, FONTE_CORPO,
+    fonte,
 )
 
 _TIPOS_FILTRO = [
@@ -112,6 +114,7 @@ class TelaLogPatrimonio(ctk.CTkFrame):
                                         placeholder_text="DD/MM/AAAA")
         self._entry_fim.insert(0, date.today().strftime("%d/%m/%Y"))
         self._entry_fim.pack(side="left", padx=(4, 12))
+        adicionar_calendario_periodo(self._entry_ini, self._entry_fim, cor=COR_PETROLEO_M)
 
         self._opt_tipo = ctk.CTkOptionMenu(
             filt, values=_TIPOS_FILTRO, width=200, height=30, corner_radius=6,
@@ -133,7 +136,8 @@ class TelaLogPatrimonio(ctk.CTkFrame):
 
         # Lista desenhada num canvas (TabelaCanvas): o scroll infinito com
         # um CTkFrame + 4 CTkLabel por linha travava a cada página.
-        self._tabela = TabelaCanvas(self, _COLUNAS)
+        self._tabela = TabelaCanvas(self, _COLUNAS, cor_selecao=COR_PETROLEO_L,
+                                    cor_marca_selecao=COR_PETROLEO_M)
         self._tabela.pack(fill="both", expand=True, padx=16, pady=(8, 4))
 
         # Rodapé

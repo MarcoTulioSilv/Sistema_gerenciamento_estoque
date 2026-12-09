@@ -9,6 +9,7 @@ from tkinter import filedialog
 import customtkinter as ctk
 
 from fuso_horario import formatar
+from gui.componentes.tabela_canvas import TabelaCanvas, Coluna, Texto, Selo
 from gui.componentes.form_widgets import FeedbackBanner, SecaoFormulario
 from Modulo_05_admin import BackupManager
 from Modulo_04_notificacoes import NotificacaoService
@@ -116,9 +117,11 @@ class TelaBackup(ctk.CTkFrame):
                       hover_color=COR_CINZA_E, font=fonte(FONTE_CORPO),
                       command=self._carregar_historico_automatico).pack(side="right")
 
-        self._frame_historico = ctk.CTkFrame(sec2, fg_color=COR_BRANCO, corner_radius=6,
-                                              border_width=1, border_color=COR_CINZA_B)
-        self._frame_historico.pack(fill="x", padx=14, pady=(0, 12))
+        # Lista desenhada num canvas (seleção de linhas igual às demais listas).
+        self._tabela_hist = TabelaCanvas(sec2, [
+            Coluna("Executado em", 160), Coluna("Detalhe", 240, peso=1),
+            Coluna("Resultado", 110, alinhar="center")], copiavel=True, altura=280)
+        self._tabela_hist.pack(fill="x", padx=14, pady=(0, 12))
 
         # ── Instrução de restauração ──────────────────────────────────────────
         sec3 = SecaoFormulario(scroll, titulo="Restauração")
@@ -138,55 +141,25 @@ class TelaBackup(ctk.CTkFrame):
     # ── Histórico do backup automático ──────────────────────────────────────
 
     def _carregar_historico_automatico(self):
-        for w in self._frame_historico.winfo_children():
-            w.destroy()
-
         try:
             logs = NotificacaoService.listar_job_logs_por_nome(_JOB_NOME_BACKUP_SERVIDOR, limite=10)
-            registros = [
-                (r.executado_em, r.sucesso, r.detalhe) for r in logs
-            ]
         except Exception as exc:
             logger.error("Erro ao carregar histórico de backup automático: %s", exc)
-            ctk.CTkLabel(
-                self._frame_historico,
-                text=f"Não foi possível carregar o histórico: {exc}",
-                text_color=COR_VERM, font=fonte(FONTE_AUX),
-                wraplength=560, justify="left", anchor="w",
-            ).pack(fill="x", padx=10, pady=10)
+            self._tabela_hist.mostrar_mensagem(f"Não foi possível carregar o histórico: {exc}")
             return
 
-        if not registros:
-            ctk.CTkLabel(
-                self._frame_historico,
-                text="Nenhuma execução registrada ainda. Verifique se a tarefa "
-                     "agendada foi configurada no servidor (ver backup_script/).",
-                text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX),
-                wraplength=560, justify="left", anchor="w",
-            ).pack(fill="x", padx=10, pady=10)
+        if not logs:
+            self._tabela_hist.mostrar_mensagem(
+                "Nenhuma execução registrada ainda. Verifique se a tarefa agendada "
+                "foi configurada no servidor (ver backup_script/).")
             return
 
-        for i, (executado_em, sucesso, detalhe) in enumerate(registros):
-            bg = COR_BRANCO if i % 2 == 0 else COR_CINZA_E
-            row = ctk.CTkFrame(self._frame_historico, fg_color=bg, corner_radius=0)
-            row.pack(fill="x")
-            row.grid_columnconfigure(1, weight=1)
-
-            ctk.CTkLabel(row, text=formatar(executado_em, "%d/%m/%Y %H:%M:%S"), text_color=COR_TEXTO,
-                         font=fonte(FONTE_AUX), width=140, anchor="w"
-                         ).grid(row=0, column=0, padx=(10, 4), pady=6, sticky="w")
-
-            ctk.CTkLabel(row, text=(detalhe or ""), text_color=COR_TEXTO_SEC,
-                         font=fonte(FONTE_AUX), anchor="w", justify="left"
-                         ).grid(row=0, column=1, padx=4, pady=6, sticky="w")
-
-            status_txt = "Sucesso" if sucesso else "Falha"
-            fg_status  = COR_VERDE_T if sucesso else COR_VERM
-            bg_status  = COR_VERDE_BG if sucesso else COR_VERM_BG
-            ctk.CTkLabel(row, text=status_txt, fg_color=bg_status, text_color=fg_status,
-                         font=fonte(FONTE_ROTULO, negrito=True), corner_radius=6,
-                         padx=6, pady=2, width=70
-                         ).grid(row=0, column=2, padx=(4, 10), pady=6)
+        self._tabela_hist.limpar()
+        self._tabela_hist.adicionar_linhas([
+            [Texto(formatar(r.executado_em, "%d/%m/%Y %H:%M:%S")), Texto(r.detalhe or "", cor=COR_TEXTO_SEC),
+             Selo("Sucesso", COR_VERDE_BG, COR_VERDE_T) if r.sucesso else Selo("Falha", COR_VERM_BG, COR_VERM)]
+            for r in logs
+        ])
 
     # ── Ações ─────────────────────────────────────────────────────────────────
 

@@ -6,6 +6,7 @@ Edição inline — sem abrir nova tela; Salvar por linha (não em lote).
 """
 import logging
 import customtkinter as ctk
+from gui.componentes.selecao_linhas import SelecaoLinhas
 from gui.componentes.form_widgets import FeedbackBanner
 from Modulo_02_estoque import EstoqueService
 
@@ -91,6 +92,9 @@ class TelaEstoqueMinimo(ctk.CTkFrame):
         self._scroll = ctk.CTkScrollableFrame(self, fg_color=COR_CINZA_E,
                                                corner_radius=0)
         self._scroll.pack(fill="both", expand=True, padx=16, pady=(0, 4))
+        # Seleção de linhas (só visual) — a linha tem campo editável, por isso
+        # não é TabelaCanvas; ver gui/componentes/selecao_linhas.py.
+        self._selecao = SelecaoLinhas(self._scroll, ["Produto", "Saldo atual", "Estoque mínimo", "Situação"])
 
         # Rodapé com nota RN-04
         rod = ctk.CTkFrame(self, fg_color=COR_BRANCO, corner_radius=0,
@@ -148,6 +152,7 @@ class TelaEstoqueMinimo(ctk.CTkFrame):
         for w in self._scroll.winfo_children():
             w.destroy()
         self._linhas.clear()
+        self._selecao.limpar()
 
         if not dados:
             ctk.CTkLabel(self._scroll, text="Nenhum produto encontrado.",
@@ -195,6 +200,7 @@ class TelaEstoqueMinimo(ctk.CTkFrame):
             ).grid(row=0, column=5, padx=6, pady=7, sticky="e")
 
             self._linhas.append({"id": pid, "entry": entry_min, "dados": d})
+            self._selecao.registrar(row, bg, [d["nome"], d["saldo"], d["estoque_minimo"], situacao])
 
     # ── Persistência ──────────────────────────────────────────────────────────
 

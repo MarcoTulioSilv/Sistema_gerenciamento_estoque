@@ -27,7 +27,7 @@ from PIL import Image
 
 from fuso_horario import formatar
 from gui.componentes.form_widgets import CampoBarras, FeedbackBanner
-from gui.componentes.tabela_scroll import TabelaScroll
+from gui.componentes.tabela_canvas import TabelaCanvas, Coluna, Texto, Selo, Botao, Botoes
 from Modulo_07_patrimonio import (
     PatrimonioService, InventarioService, PatrimonioError,
     ContextoColeta, AjusteConfirmado,
@@ -338,9 +338,12 @@ class TelaInventario(ctk.CTkFrame):
             w.destroy()
         ctk.CTkLabel(self._frame_lista_sessoes, text="Sessões", font=fonte(FONTE_SECAO, negrito=True),
                     text_color=COR_PETROLEO).pack(anchor="w", padx=16, pady=(8, 4))
-        scroll = ctk.CTkScrollableFrame(self._frame_lista_sessoes, fg_color=COR_BRANCO,
-                                        border_width=1, border_color=COR_CINZA_B, corner_radius=0)
-        scroll.pack(fill="both", expand=True, padx=16, pady=(0, 16))
+        tabela = TabelaCanvas(self._frame_lista_sessoes, [
+            Coluna("Situação", 120, alinhar="center"), Coluna("Sessão", 200, peso=3),
+            Coluna("Escopo", 160, peso=2), Coluna("Aberta em", 140, alinhar="center"),
+            Coluna("Ação", 170, alinhar="center")],
+            copiavel=True, cor_selecao=COR_PETROLEO_L, cor_marca_selecao=COR_PETROLEO_M)
+        tabela.pack(fill="both", expand=True, padx=16, pady=(0, 16))
         try:
             sessoes = self._servico.listar_sessoes()
         except PatrimonioError as exc:
@@ -348,41 +351,25 @@ class TelaInventario(ctk.CTkFrame):
             return
 
         if not sessoes:
-            ctk.CTkLabel(scroll, text="Nenhuma sessão de inventário registrada.",
-                        text_color=COR_TEXTO_AUX, font=fonte(FONTE_CORPO)).pack(pady=24)
+            tabela.mostrar_mensagem("Nenhuma sessão de inventário registrada.")
             return
 
-        for i, sessao in enumerate(sessoes):
-            bg = COR_BRANCO if i % 2 == 0 else COR_CINZA_E
-            row = ctk.CTkFrame(scroll, fg_color=bg, corner_radius=0)
-            row.pack(fill="x")
-
+        linhas = []
+        for sessao in sessoes:
             status_label = _STATUS_LABEL.get(sessao.status.value, sessao.status.value)
-            fg_s, tc_s = _STATUS_COR.get(status_label, (COR_NEUTRO_BG, COR_TEXTO_SEC))
-            ctk.CTkLabel(row, text=status_label, fg_color=fg_s, text_color=tc_s,
-                        font=fonte(FONTE_ROTULO, negrito=True), corner_radius=6,
-                        padx=6, width=110, height=26
-                        ).pack(side="left", padx=(10, 8), pady=6)
-
             escopo_txt = "Geral" if sessao.escopo.value == "geral" else (
                 sessao.localizacao.nome_completo if sessao.localizacao else "—")
-            info = f"#{sessao.id} — {sessao.descricao}  ·  {escopo_txt}  ·  {formatar(sessao.aberto_em, '%d/%m/%Y %H:%M')}"
-            ctk.CTkLabel(row, text=info, text_color=COR_TEXTO, font=fonte(FONTE_CORPO),
-                        anchor="w", justify="left", wraplength=560).pack(side="left", fill="x", expand=True, padx=6, pady=6)
-
             if sessao.status.value == "aberto":
-                ctk.CTkButton(row, text="Retomar coleta", width=150, height=ALTURA_BOTAO_LINHA,
-                             fg_color=COR_PETROLEO_M, text_color=COR_BRANCO, hover_color=COR_PETROLEO,
-                             font=fonte(FONTE_CORPO),
-                             command=lambda sid=sessao.id: self._retomar_sessao(sid)
-                             ).pack(side="right", padx=10, pady=4)
+                acao = Botao("Retomar coleta", lambda sid=sessao.id: self._retomar_sessao(sid),
+                             cor=COR_BRANCO, fundo=COR_PETROLEO_M, hover=COR_PETROLEO, borda=COR_PETROLEO_M)
             else:
-                ctk.CTkButton(row, text="Gerar relatório", width=150, height=ALTURA_BOTAO_LINHA,
-                             fg_color=COR_BRANCO, text_color=COR_PETROLEO_M,
-                             border_width=1, border_color=COR_CINZA_B,
-                             hover_color=COR_CINZA_E, font=fonte(FONTE_CORPO),
-                             command=lambda sid=sessao.id: self._gerar_relatorio(sid)
-                             ).pack(side="right", padx=10, pady=4)
+                acao = Botao("Gerar relatório", lambda sid=sessao.id: self._gerar_relatorio(sid))
+            linhas.append([
+                Selo(status_label, *_STATUS_COR.get(status_label, (COR_NEUTRO_BG, COR_TEXTO_SEC))),
+                Texto(f"#{sessao.id} — {sessao.descricao}"), Texto(escopo_txt),
+                Texto(formatar(sessao.aberto_em, "%d/%m/%Y %H:%M")), Botoes([acao]),
+            ])
+        tabela.adicionar_linhas(linhas)
 
     def _retomar_sessao(self, sessao_id: int):
         self._sessao_id = sessao_id
@@ -853,6 +840,13 @@ class TelaInventario(ctk.CTkFrame):
                     font=fonte(FONTE_ROTULO, negrito=True), corner_radius=8, padx=8, pady=2
                     ).pack(side="left", padx=(8, 0))
 
+    def _tabela_fechamento(self, parent, colunas, n_linhas) -> TabelaCanvas:
+        """Lista do fechamento: altura conforme o número de linhas (até ~6 visíveis)."""
+        tabela = TabelaCanvas(parent, colunas, copiavel=True, altura=min(52 * n_linhas + 8, 320),
+                              cor_selecao=COR_PETROLEO_L, cor_marca_selecao=COR_PETROLEO_M)
+        tabela.pack(fill="x", pady=(0, 4))
+        return tabela
+
     def _construir_tabela_divergencias(self, parent, divergentes):
         self._titulo_secao_tabela(parent, "Divergências de localização", "decisão obrigatória",
                                   COR_AMBER_BG, COR_AMBER_T)
@@ -861,64 +855,40 @@ class TelaInventario(ctk.CTkFrame):
                         font=fonte(FONTE_CORPO)).pack(anchor="w", pady=(0, 8))
             return
 
-        tabela = TabelaScroll(parent, fg_color_grade=COR_BRANCO, border_width=1,
-                              border_color=COR_CINZA_B, corner_radius=0)
-        tabela.pack(fill="x", pady=(0, 4))
-        tabela.configure(height=min(48 * (len(divergentes) + 1) + 10, 260))
-        grade = tabela.grade
-        colunas = [("Tombo", 90, 0), ("Descrição", 150, 3), ("Cadastrado em", 130, 2),
-                  ("Encontrado em", 130, 2), ("Ajustar cadastro?", 150, 0)]
-        tabela.definir_colunas([(m, p) for _, m, p in colunas], padx=10)
-        for col, (nome, _, _) in enumerate(colunas):
-            ctk.CTkLabel(grade, text=nome.upper(), text_color=COR_TEXTO_AUX, fg_color=COR_CINZA_E,
-                        font=fonte(FONTE_ROTULO, negrito=True), anchor="w"
-                        ).grid(row=0, column=col, padx=10, pady=8, sticky="nsew")
+        tabela = self._tabela_fechamento(parent, [
+            Coluna("Tombo", 96), Coluna("Descrição", 150, peso=3),
+            Coluna("Cadastrado em", 130, peso=2), Coluna("Encontrado em", 130, peso=2),
+            Coluna("Ajustar cadastro?", 170, alinhar="center")], len(divergentes))
 
-        for i, item in enumerate(divergentes, 1):
-            bg = COR_BRANCO if i % 2 == 1 else COR_CINZA_E
-            loc_esp = item.localizacao_esperada.nome_completo if item.localizacao_esperada else "—"
-            loc_enc = item.localizacao_encontrada.nome_completo if item.localizacao_encontrada else "—"
-            ctk.CTkLabel(grade, text=item.bem.tombo, text_color=COR_PETROLEO, fg_color=bg, corner_radius= 5,
-                        font=fonte(FONTE_CORPO, negrito=True, mono=True), anchor="w"
-                        ).grid(row=i, column=0, padx=10, pady=8, sticky="nsew")
-            ctk.CTkLabel(grade, text=item.bem.descricao, wraplength=tabela.largura_texto(1), text_color=COR_TEXTO, fg_color=bg, corner_radius= 5,
-                        font=fonte(FONTE_CORPO), anchor="center"
-                        ).grid(row=i, column=1, padx=10, pady=8, sticky="nsew")
-            ctk.CTkLabel(grade, text=loc_esp, wraplength=tabela.largura_texto(2), text_color=COR_TEXTO_AUX, fg_color=bg, corner_radius= 5,
-                        font=fonte(FONTE_CORPO), anchor="center"
-                        ).grid(row=i, column=2, padx=10, pady=8, sticky="nsew")
-            ctk.CTkLabel(grade, text=loc_enc, wraplength=tabela.largura_texto(3), text_color=COR_TEXTO, fg_color=bg, corner_radius=5,
-                        font=fonte(FONTE_CORPO, negrito=True), anchor="center"
-                        ).grid(row=i, column=3, padx=10, pady=8, sticky="nsew")
+        def linhas():
+            resultado = []
+            for item in divergentes:
+                decisao = self._decisoes.get(item.id)
+                escolhido = None if decisao is None else decisao.aplicar
+                # O botão escolhido fica preenchido; ver escolher().
+                sim = Botao("Sim", lambda i=item.id: escolher(i, True),
+                            **(dict(cor=COR_BRANCO, fundo=COR_PETROLEO_M, hover=COR_PETROLEO, borda=COR_PETROLEO_M)
+                               if escolhido is True else dict(cor=COR_TEXTO, hover=COR_CINZA_E)))
+                nao = Botao("Não", lambda i=item.id: escolher(i, False),
+                            **(dict(cor=COR_BRANCO, fundo=COR_TEXTO_SEC, hover=COR_TEXTO, borda=COR_TEXTO_SEC)
+                               if escolhido is False else dict(cor=COR_TEXTO, hover=COR_CINZA_E)))
+                resultado.append([
+                    Texto(item.bem.tombo, cor=COR_PETROLEO, negrito=True, mono=True),
+                    Texto(item.bem.descricao),
+                    Texto(item.localizacao_esperada.nome_completo if item.localizacao_esperada else "—",
+                          cor=COR_TEXTO_AUX),
+                    Texto(item.localizacao_encontrada.nome_completo if item.localizacao_encontrada else "—",
+                          negrito=True),
+                    Botoes([sim, nao]),
+                ])
+            return resultado
 
-            wrap_escolha = ctk.CTkFrame(grade, fg_color=bg, corner_radius=5)
-            wrap_escolha.grid(row=i, column=4, padx=10, pady=6, sticky="nsew")
-            entry_obs = ctk.CTkEntry(grade, placeholder_text="Observação (opcional)", height=26,
-                                     fg_color=bg, border_width=0)
+        def escolher(item_id: int, aplicar: bool):
+            self._decisoes[item_id] = AjusteConfirmado(
+                inventario_item_id=item_id, aplicar=aplicar, observacao=None)
+            tabela.atualizar_linhas(linhas())
 
-            def escolher(aplicar, item_id=item.id, entry=entry_obs, btns_ref={}):
-                self._decisoes[item_id] = AjusteConfirmado(
-                    inventario_item_id=item_id, aplicar=aplicar,
-                    observacao=entry.get().strip() or None,
-                )
-                btn_sim, btn_nao = btns_ref["sim"], btns_ref["nao"]
-                btn_sim.configure(fg_color=COR_PETROLEO_M if aplicar else COR_BRANCO,
-                                  text_color=COR_BRANCO if aplicar else COR_TEXTO)
-                btn_nao.configure(fg_color=COR_TEXTO_AUX if not aplicar else COR_BRANCO,
-                                  text_color=COR_BRANCO if not aplicar else COR_TEXTO)
-
-            btns_ref = {}
-            btn_sim = ctk.CTkButton(wrap_escolha, text="Sim", width=58, height=ALTURA_BOTAO_LINHA,
-                                    fg_color=COR_BRANCO, text_color=COR_TEXTO, border_width=1,
-                                    border_color=COR_CINZA_B, font=fonte(FONTE_CORPO),
-                                    command=lambda: escolher(True, btns_ref=btns_ref))
-            btn_sim.pack(side="left", padx=(0, 4))
-            btn_nao = ctk.CTkButton(wrap_escolha, text="Não", width=58, height=ALTURA_BOTAO_LINHA,
-                                    fg_color=COR_BRANCO, text_color=COR_TEXTO, border_width=1,
-                                    border_color=COR_CINZA_B, font=fonte(FONTE_CORPO),
-                                    command=lambda: escolher(False, btns_ref=btns_ref))
-            btn_nao.pack(side="left")
-            btns_ref["sim"], btns_ref["nao"] = btn_sim, btn_nao
+        tabela.adicionar_linhas(linhas())
 
     def _construir_tabela_nao_localizados(self, parent, pendentes):
         self._titulo_secao_tabela(parent, "Não localizados", 'irão para "Em apuração"',
@@ -928,35 +898,17 @@ class TelaInventario(ctk.CTkFrame):
                         text_color=COR_TEXTO_AUX, font=fonte(FONTE_CORPO)).pack(anchor="w", pady=(0, 8))
             return
 
-        tabela = TabelaScroll(parent, fg_color_grade=COR_BRANCO, border_width=1,
-                              border_color=COR_CINZA_B, corner_radius=0)
-        tabela.pack(fill="x", pady=(0, 4))
-        tabela.configure(height=min(44 * (len(pendentes) + 1) + 10, 220))
-        grade = tabela.grade
-        colunas = [("Tombo", 90, 0), ("Descrição", 180, 3), ("Última localização", 150, 2),
-                  ("Situação após fechar", 170, 0)]
-        tabela.definir_colunas([(m, p) for _, m, p in colunas], padx=10)
-        for col, (nome, _, _) in enumerate(colunas):
-            ctk.CTkLabel(grade, text=nome.upper(), text_color=COR_TEXTO_AUX, fg_color=COR_CINZA_E, corner_radius=5,
-                        font=fonte(FONTE_ROTULO, negrito=True), anchor="center"
-                        ).grid(row=0, column=col, padx=10, pady=8, sticky="nsew")
-
-        for i, item in enumerate(pendentes, 1):
-            bg = COR_BRANCO if i % 2 == 1 else COR_CINZA_E
-            ctk.CTkLabel(grade, text=item.bem.tombo, text_color=COR_PETROLEO, fg_color=bg, corner_radius=5,
-                        font=fonte(FONTE_CORPO, negrito=True, mono=True), anchor="center"
-                        ).grid(row=i, column=0, padx=10, pady=6, sticky="nsew")
-            ctk.CTkLabel(grade, text=item.bem.descricao, wraplength=tabela.largura_texto(1), text_color=COR_TEXTO, fg_color=bg, corner_radius=5,
-                        font=fonte(FONTE_CORPO), anchor="center"
-                        ).grid(row=i, column=1, padx=10, pady=6, sticky="nsew")
-            ctk.CTkLabel(grade, text=item.localizacao_esperada.nome_completo if item.localizacao_esperada else "—", wraplength=tabela.largura_texto(2), corner_radius=5,
-                        text_color=COR_TEXTO_AUX, fg_color=bg, font=fonte(FONTE_CORPO), anchor="center"
-                        ).grid(row=i, column=2, padx=10, pady=6, sticky="nsew")
-            wrap = ctk.CTkFrame(grade, fg_color="transparent")
-            wrap.grid(row=i, column=3, padx=10, pady=6, sticky="nsew")
-            ctk.CTkLabel(wrap, text="Em apuração", fg_color=COR_AMBER_BG, text_color=COR_AMBER_T, anchor="center",
-                        font=fonte(FONTE_ROTULO, negrito=True), corner_radius=8, padx=8
-                        ).pack(anchor="center")
+        tabela = self._tabela_fechamento(parent, [
+            Coluna("Tombo", 96), Coluna("Descrição", 180, peso=3),
+            Coluna("Última localização", 150, peso=2),
+            Coluna("Situação após fechar", 170, alinhar="center")], len(pendentes))
+        tabela.adicionar_linhas([
+            [Texto(item.bem.tombo, cor=COR_PETROLEO, negrito=True, mono=True), Texto(item.bem.descricao),
+             Texto(item.localizacao_esperada.nome_completo if item.localizacao_esperada else "—",
+                   cor=COR_TEXTO_AUX),
+             Selo("Em apuração", COR_AMBER_BG, COR_AMBER_T)]
+            for item in pendentes
+        ])
 
     def _construir_tabela_sobras(self, parent, sobras):
         self._titulo_secao_tabela(parent, "Sobras", "sem ação automática", COR_NEUTRO_BG, COR_TEXTO_SEC)
@@ -965,37 +917,17 @@ class TelaInventario(ctk.CTkFrame):
                         font=fonte(FONTE_CORPO)).pack(anchor="w", pady=(0, 8))
             return
 
-        tabela = TabelaScroll(parent, fg_color_grade=COR_BRANCO, border_width=1,
-                              border_color=COR_CINZA_B, corner_radius=0)
-        tabela.pack(fill="x", pady=(0, 4))
-        tabela.configure(height=min(44 * (len(sobras) + 1) + 10, 220))
-        grade = tabela.grade
-        colunas = [("Código lido", 130, 0), ("Tipo", 150, 0), ("Localização", 160, 2), ("Ação", 110, 0)]
-        tabela.definir_colunas([(m, p) for _, m, p in colunas], padx=10)
-        for col, (nome, _, _) in enumerate(colunas):
-            ctk.CTkLabel(grade, text=nome.upper(), text_color=COR_TEXTO_AUX, fg_color=COR_CINZA_E, corner_radius=5, 
-                        font=fonte(FONTE_ROTULO, negrito=True), anchor="center"
-                        ).grid(row=0, column=col, padx=10, pady=8, sticky="nsew")
-
-        for i, sobra in enumerate(sobras, 1):
-            bg = COR_BRANCO if i % 2 == 1 else COR_CINZA_E
-            ctk.CTkLabel(grade, text=sobra.codigo_lido, text_color=COR_PETROLEO, fg_color=bg,
-                        font=fonte(FONTE_CORPO, negrito=True, mono=True), anchor="center", corner_radius=5
-                        ).grid(row=i, column=0, padx=10, pady=6, sticky="nsew")
-            fg_t, tc_t = _TIPO_SOBRA_COR.get(sobra.tipo.value, (COR_NEUTRO_BG, COR_TEXTO_SEC))
-            wrap_tipo = ctk.CTkFrame(grade, fg_color=bg)
-            wrap_tipo.grid(row=i, column=1, padx=10, pady=6, sticky="nsew")
-            ctk.CTkLabel(wrap_tipo, text=_TIPO_SOBRA_LABEL.get(sobra.tipo.value, sobra.tipo.value), 
-                        fg_color=fg_t, text_color=tc_t, font=fonte(FONTE_ROTULO, negrito=True),
-                        corner_radius=8, padx=8).pack(anchor="w")
-            ctk.CTkLabel(grade, text=sobra.localizacao.nome_completo if sobra.localizacao else "—", wraplength=tabela.largura_texto(2),
-                        text_color=COR_TEXTO_AUX, fg_color=bg, font=fonte(FONTE_CORPO), anchor="center"
-                        ).grid(row=i, column=2, padx=10, pady=6, sticky="nsew")
-            ctk.CTkButton(grade, text="Descartar", width=100, height=ALTURA_BOTAO_LINHA, fg_color=bg,
-                         text_color=COR_PETROLEO_M, border_width=1, border_color=COR_CINZA_B,
-                         font=fonte(FONTE_CORPO),
-                         command=lambda sid=sobra.id: self._descartar_sobra_fechamento(sid)
-                         ).grid(row=i, column=3, padx=10, pady=4, sticky="w")
+        tabela = self._tabela_fechamento(parent, [
+            Coluna("Código lido", 130), Coluna("Tipo", 150, alinhar="center"),
+            Coluna("Localização", 160, peso=2), Coluna("Ação", 120, alinhar="center")], len(sobras))
+        tabela.adicionar_linhas([
+            [Texto(sobra.codigo_lido, cor=COR_PETROLEO, negrito=True, mono=True),
+             Selo(_TIPO_SOBRA_LABEL.get(sobra.tipo.value, sobra.tipo.value),
+                  *_TIPO_SOBRA_COR.get(sobra.tipo.value, (COR_NEUTRO_BG, COR_TEXTO_SEC))),
+             Texto(sobra.localizacao.nome_completo if sobra.localizacao else "—", cor=COR_TEXTO_AUX),
+             Botoes([Botao("Descartar", lambda sid=sobra.id: self._descartar_sobra_fechamento(sid))])]
+            for sobra in sobras
+        ])
 
     def _descartar_sobra_fechamento(self, sobra_id: int):
         try:

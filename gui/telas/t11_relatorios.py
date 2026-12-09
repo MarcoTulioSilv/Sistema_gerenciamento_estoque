@@ -10,6 +10,7 @@ from datetime import date, datetime
 from tkinter import ttk, filedialog, messagebox
 import customtkinter as ctk
 from fuso_horario import formatar
+from gui.componentes.calendario import adicionar_calendario_periodo
 from gui.componentes.form_widgets import FeedbackBanner, botao_voltar_se_houver
 from gui.componentes.filtro_multiselect import FiltroMultiSelect
 from Modulo_03_relatorios import RelatorioService
@@ -35,6 +36,18 @@ class TelaCentralRelatorios(ctk.CTkFrame):
         self._estilizar_treeview()
         self._construir()
         self._carregar_ultimo_envio()
+
+    def _copiar_selecao_tabela(self, _e=None):
+        itens = self._tree.selection()
+        if not itens:
+            return None
+        colunas = self._tree["columns"]
+        linhas = ["\t".join(self._tree.heading(c, "text") for c in colunas)]
+        for item in itens:
+            linhas.append("\t".join(str(v).replace("\t", " ") for v in self._tree.item(item, "values")))
+        self.clipboard_clear()
+        self.clipboard_append("\n".join(linhas))
+        return "break"
 
     def _estilizar_treeview(self):
         """Aplica o estilo visual do sistema ao componente de tabela nativo do Tkinter."""
@@ -126,6 +139,7 @@ class TelaCentralRelatorios(ctk.CTkFrame):
         self._dt_fim = ctk.CTkEntry(per_frame, placeholder_text="DD/MM/AAAA", width=100, height=28, corner_radius=6)
         self._dt_fim.pack(side="left", padx=4)
         self._dt_fim.insert(0, date.today().strftime("%d/%m/%Y"))
+        adicionar_calendario_periodo(self._dt_ini, self._dt_fim, cor=COR_AZUL_M)
         
         self._lbl_ult_mov = self._card_mov.label_ultimo_envio()
         self._card_mov.configurar_acao(self._iniciar_vis_movimentacao)
@@ -363,6 +377,11 @@ class TelaCentralRelatorios(ctk.CTkFrame):
         self._tree.configure(yscrollcommand=scroll_y.set, xscrollcommand=scroll_x.set)
 
         self._tree.grid(row=0, column=0, sticky="nsew")
+        # Seleção múltipla (Ctrl/Shift+clique) já é nativa do Treeview; Ctrl+C
+        # copia as linhas selecionadas com o cabeçalho, como nas demais listas.
+        self._tree.configure(selectmode="extended")
+        self._tree.bind("<Control-c>", self._copiar_selecao_tabela)
+        self._tree.bind("<Control-C>", self._copiar_selecao_tabela)
         scroll_y.grid(row=0, column=1, sticky="ns")
         scroll_x.grid(row=1, column=0, sticky="ew")
 

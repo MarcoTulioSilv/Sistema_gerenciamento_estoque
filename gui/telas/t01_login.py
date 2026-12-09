@@ -12,7 +12,9 @@ from Modulo_01_autenticacao import AuthService
 from gui.componentes.form_widgets import FeedbackBanner
 
 from gui.componentes.tema import (
-    COR_AZUL, COR_AZUL_M, COR_AZUL_L, COR_ERRO, COR_CINZA_E, COR_FUNDO,
+    COR_AZUL, COR_AZUL_H, COR_AZUL_M, COR_BORDA_CARTAO, COR_BRANCO, COR_CINZA_E, COR_ERRO,
+    COR_FUNDO, COR_TEXTO_AUX, COR_TEXTO_SEC, FONTE_AUX, FONTE_CORPO, FONTE_ROTULO, FONTE_SECAO,
+    fonte,
 )
 
 class TelaLogin(ctk.CTkFrame):
@@ -49,7 +51,7 @@ class TelaLogin(ctk.CTkFrame):
         
         # Criação do card com fundo transparente e borda
         card = ctk.CTkFrame(self, width=360, fg_color="transparent", 
-                            corner_radius=16, border_width=2, border_color="#353535")
+                            corner_radius=16, border_width=2, border_color=COR_BORDA_CARTAO)
         
         card.grid_propagate(False)
         card.configure(height=416)
@@ -59,20 +61,20 @@ class TelaLogin(ctk.CTkFrame):
 
         # --- 4. CABEÇALHO ---
         ctk.CTkLabel(card, text="SCE- Sistema de Controle de Estoque \n Centro de Uro-Nefrologia", text_color=COR_AZUL,
-                    font=ctk.CTkFont(size=16, weight="bold")).place(relx=0.5, rely=0.1, anchor="n")
+                    font=fonte(FONTE_SECAO, negrito=True)).place(relx=0.5, rely=0.1, anchor="n")
         ctk.CTkLabel(card, text="Faça login para acessar o sistema", 
-                     text_color="#888780", font=ctk.CTkFont(size=11)).place(relx=0.5, y=100, anchor="n")
+                     text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX)).place(relx=0.5, y=100, anchor="n")
         
         # --- 5. CAMPOS DE LOGIN ---
-        ctk.CTkLabel(card, text="Login", text_color="#5F5E5A",
-                     font=ctk.CTkFont(size=11, weight="bold"), anchor="w", width=300).place(relx=0.5, y=155, anchor="n")
+        ctk.CTkLabel(card, text="Login", text_color=COR_TEXTO_SEC,
+                     font=fonte(FONTE_ROTULO, negrito=True), anchor="w", width=300).place(relx=0.5, y=155, anchor="n")
         
         self._entry_login = ctk.CTkEntry(card, placeholder_text="Informe seu login",
                                          width=300, height=38, corner_radius=6)
         self._entry_login.place(relx=0.5, y=182, anchor="n")
  
-        ctk.CTkLabel(card, text="Senha", text_color="#5F5E5A",
-                     font=ctk.CTkFont(size=11, weight="bold"), anchor="w", width=300).place(relx=0.5, y=220, anchor="n")
+        ctk.CTkLabel(card, text="Senha", text_color=COR_TEXTO_SEC,
+                     font=fonte(FONTE_ROTULO, negrito=True), anchor="w", width=300).place(relx=0.5, y=220, anchor="n")
         
         # Frame auxiliar para agrupar Senha e Botão sem que eles sobreponham as bordas
         frame_senha = ctk.CTkFrame(card, width=300, height=38, fg_color="transparent")
@@ -85,14 +87,14 @@ class TelaLogin(ctk.CTkFrame):
         self._entry_senha.bind("<Return>", lambda e: self._tentar_login())
 
         self._btn_ver_senha = ctk.CTkButton(frame_senha, text="👁", width=32, height=38,
-                                            fg_color="transparent", text_color="#5F5E5A",
-                                            hover_color=COR_CINZA_E, font=ctk.CTkFont(size=16),
+                                            fg_color="transparent", text_color=COR_TEXTO_SEC,
+                                            hover_color=COR_CINZA_E, font=fonte(FONTE_SECAO),
                                             command=self._alternar_visibilidade_senha)
         self._btn_ver_senha.pack(side="right") # Cola na direita, criando um espaço vazio e seguro no meio!
 
         # --- 6. MENSAGEM DE ERRO ---
         self._label_erro = ctk.CTkLabel(self, text="", text_color=COR_ERRO,
-                                        font=ctk.CTkFont(size=13, weight="bold"), 
+                                        font=fonte(FONTE_CORPO, negrito=True), 
                                         wraplength=360, width=360)
         
         # 2. Posicionamento mágico:
@@ -104,8 +106,8 @@ class TelaLogin(ctk.CTkFrame):
 
         # --- 7. BOTÃO DE LOGIN ---
         self._btn_login = ctk.CTkButton(card, text="Entrar", width=300, height=40,
-                                         fg_color=COR_AZUL_M, hover_color="#1a5276",
-                                         font=ctk.CTkFont(size=13, weight="bold"), 
+                                         fg_color=COR_AZUL_M, text_color=COR_BRANCO, hover_color=COR_AZUL_H,
+                                         font=fonte(FONTE_CORPO, negrito=True), 
                                          command=self._tentar_login)
         self._btn_login.place(relx=0.5, y=325, anchor="n")
     

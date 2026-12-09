@@ -30,27 +30,31 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from urllib.parse import urlparse, parse_qs
 
 from sqlalchemy.exc import IntegrityError
 
-from Modulo_06_dados import get_session, Localizacao, SituacaoBemEnum, MotivoBaixaEnum, TipoEventoLogEnum
+from Modulo_06_dados import (
+    get_session, Localizacao, SituacaoBemEnum, MotivoBaixaEnum, TipoEventoLogEnum, TipoMovimentacaoBemEnum,
+)
 from Modulo_05_admin import ConfigService
+from fuso_horario import data_local_para_utc, para_horario_brasilia
 
 from .dto import (
-    BemPublico, DadosBem, DadosBaixa, DadosManutencao,
+    BemPublico, DadosBem, DadosBaixa, DadosManutencao, DadosMovimentoManutencao, EventoHistoricoBem,
+    RegistroManutencaoRelatorio,
     FiltroBens, ModeloEtiqueta, ResultadoEtiquetas, SaidaEtiqueta,
 )
 from .excecoes import (
-    BemNaoEncontradoError, BemBaixadoError, BaixaJaRegistradaError,
+    BemNaoEncontradoError, BemBaixadoError, BemEmManutencaoError, BaixaJaRegistradaError,
     LocalizacaoNaoEncontradaError, LocalizacaoEmUsoError,
     MovimentacaoInvalidaError, TomboDuplicadoError,
     AnexoObrigatorioError, AnexoInvalidoError, AnexoExcedidoError,
     ImpressoraIndisponivelError, PayloadExcedidoError, CodigoIlegivelError,
 )
 from .autorizacao import resolver_usuario_autorizado
-from .bem_repo import BemRepo
+from .bem_repo import BemRepo, PREFIXO_RETORNO
 from .localizacao_repo import LocalizacaoRepo
 from .manutencao_repo import ManutencaoRepo
 from .log_repo import LogRepo
@@ -140,6 +144,51 @@ class PatrimonioService:
         """
         self._resolver_usuario_autorizado(usuario_id)
         return BemRepo.historico(bem_id)
+
+    _TITULO_MOVIMENTACAO = {
+        "cadastro": "Cadastro", "transferencia": "Transferência",
+        "ajuste_inventario": "Ajuste de inventário", "baixa": "Baixa",
+        "saida_manutencao": "Saída para manutenção", "retorno_manutencao": "Retorno da manutenção",
+    }
+
+    def historico_completo(self, usuario_id: int, bem_id: int) -> list[EventoHistoricoBem]:
+        """
+        Linha do tempo do bem (T-25), em ordem cronológica: movimentações
+        (cadastro, transferências, saída/retorno de manutenção, baixa) e
+        manutenções registradas. O registro de manutenção que o retorno grava
+        fica de fora — o retorno já aparece pela movimentação.
+
+        Raises:
+            PermissaoNegadaError
+        """
+        self._resolver_usuario_autorizado(usuario_id)
+        eventos = []
+        for mov in BemRepo.historico(bem_id):
+            origem = mov.localizacao_origem.nome_completo if mov.localizacao_origem else None
+            destino = mov.localizacao_destino.nome_completo if mov.localizacao_destino else None
+            tipo = mov.tipo.value
+            if tipo == "saida_manutencao":
+                local = f"Saiu de {origem}" if origem else "Saiu da clínica"
+            elif tipo == "retorno_manutencao":
+                local = f"Voltou para {destino}" if destino else "Voltou à clínica"
+            elif origem and destino:
+                local = f"{origem} › {destino}"
+            else:
+                local = destino or origem or ""
+            detalhe = "\n".join(p for p in (local, mov.motivo) if p)
+            eventos.append(EventoHistoricoBem(
+                quando=mov.data_hora, tipo=tipo,
+                titulo=self._TITULO_MOVIMENTACAO.get(tipo, tipo), detalhe=detalhe,
+                usuario=mov.usuario.nome if mov.usuario else "—"))
+        for m in ManutencaoRepo.listar_por_bem(bem_id):
+            if m.descricao.startswith(PREFIXO_RETORNO):
+                continue
+            eventos.append(EventoHistoricoBem(
+                quando=data_local_para_utc(m.data_manutencao), tipo="manutencao",
+                titulo="Manutenção", detalhe=m.descricao,
+                usuario=m.usuario.nome if m.usuario else "—", so_data=True))
+        eventos.sort(key=lambda e: e.quando)
+        return eventos
 
     def consultar_publico(self, tombo: str) -> BemPublico:
         """
@@ -260,6 +309,9 @@ class PatrimonioService:
         bem = self.obter_bem(usuario_id, bem_id)
         if bem.situacao == SituacaoBemEnum.baixado:
             raise BemBaixadoError(f"Bem {bem.tombo} está baixado e não pode ser transferido.")
+        if bem.situacao == SituacaoBemEnum.em_manutencao:
+            raise BemEmManutencaoError(
+                f"Bem {bem.tombo} está fora da clínica em manutenção — registre o retorno antes de transferir.")
         if localizacao_destino_id == bem.localizacao_id:
             raise MovimentacaoInvalidaError("Destino é igual à localização atual.")
         loc_destino = LocalizacaoRepo.buscar_por_id(localizacao_destino_id)
@@ -391,6 +443,94 @@ class PatrimonioService:
 
         logger.info("Manutenção registrada: bem_id=%s usuario_id=%s", bem_id, usuario_id)
         return manutencao
+
+    def enviar_para_manutencao(self, bem_id: int, dados: DadosMovimentoManutencao, usuario_id: int):
+        """
+        Registra a SAÍDA do bem da clínica para manutenção (migração 012):
+        situação 'em_manutencao' + movimentação 'saida_manutencao' + log, em
+        transação única. Enquanto estiver fora, o bem não é transferido e o
+        inventário não o espera (o retrato da sessão só inclui 'ativo').
+
+        Raises:
+            BemNaoEncontradoError, BemBaixadoError, BemEmManutencaoError,
+            MovimentacaoInvalidaError, PermissaoNegadaError
+        """
+        self._resolver_usuario_autorizado(usuario_id, "enviar_para_manutencao")
+        bem = self.obter_bem(usuario_id, bem_id)
+        if bem.situacao == SituacaoBemEnum.baixado:
+            raise BemBaixadoError(f"Bem {bem.tombo} está baixado.")
+        if bem.situacao == SituacaoBemEnum.em_manutencao:
+            raise BemEmManutencaoError(f"Bem {bem.tombo} já está em manutenção.")
+        if bem.situacao != SituacaoBemEnum.ativo:
+            raise MovimentacaoInvalidaError(
+                f"Bem {bem.tombo} está em apuração (não localizado no inventário) — "
+                "localize-o antes de registrar a saída.")
+        comentario = self._validar_movimento_manutencao(dados)
+        # A saída não pode ser datada antes do último retorno: os ciclos de
+        # manutenção não se sobrepõem na linha do tempo.
+        ultimo_retorno = BemRepo.buscar_ultima_movimentacao(bem_id, TipoMovimentacaoBemEnum.retorno_manutencao)
+        if ultimo_retorno:
+            dia_retorno = para_horario_brasilia(ultimo_retorno.data_hora).date()
+            if dados.data < dia_retorno:
+                raise MovimentacaoInvalidaError(
+                    f"A saída não pode ser antes do último retorno da manutenção ({dia_retorno:%d/%m/%Y}).")
+
+        with get_session() as s:
+            bem = BemRepo.registrar_saida_manutencao(
+                s, bem_id, data_local_para_utc(dados.data), comentario, usuario_id)
+            LogRepo.registrar(
+                s, TipoEventoLogEnum.bem_saiu_manutencao, usuario_id, bem_id=bem_id,
+                descricao=f"Bem {bem.tombo} saiu para manutenção em {dados.data:%d/%m/%Y}: {comentario}"[:255],
+            )
+        logger.info("Bem saiu para manutenção: id=%s usuario_id=%s", bem_id, usuario_id)
+        return bem
+
+    def registrar_retorno_manutencao(self, bem_id: int, dados: DadosMovimentoManutencao, usuario_id: int):
+        """
+        Registra o RETORNO do bem: volta a 'ativo', grava movimentação
+        'retorno_manutencao' e o serviço no histórico de manutenção (RN-23).
+
+        Raises:
+            BemNaoEncontradoError, MovimentacaoInvalidaError, PermissaoNegadaError
+        """
+        self._resolver_usuario_autorizado(usuario_id, "registrar_retorno_manutencao")
+        bem = self.obter_bem(usuario_id, bem_id)
+        if bem.situacao != SituacaoBemEnum.em_manutencao:
+            raise MovimentacaoInvalidaError(f"Bem {bem.tombo} não está em manutenção.")
+        comentario = self._validar_movimento_manutencao(dados)
+        saida = BemRepo.buscar_saida_manutencao_aberta(bem_id)
+        if saida:
+            dia_saida = para_horario_brasilia(saida.data_hora).date()
+            if dados.data < dia_saida:
+                raise MovimentacaoInvalidaError(
+                    f"O retorno não pode ser antes da saída ({dia_saida:%d/%m/%Y}).")
+
+        with get_session() as s:
+            bem = BemRepo.registrar_retorno_manutencao(
+                s, bem_id, data_local_para_utc(dados.data), dados.data, comentario, usuario_id)
+            LogRepo.registrar(
+                s, TipoEventoLogEnum.bem_retornou_manutencao, usuario_id, bem_id=bem_id,
+                descricao=f"Bem {bem.tombo} retornou da manutenção em {dados.data:%d/%m/%Y}: {comentario}"[:255],
+            )
+        logger.info("Bem retornou da manutenção: id=%s usuario_id=%s", bem_id, usuario_id)
+        return bem
+
+    def saida_manutencao_aberta(self, usuario_id: int, bem_id: int):
+        """A saída em aberto (data, comentário, usuário) se o bem está em manutenção; senão None."""
+        self._resolver_usuario_autorizado(usuario_id)
+        bem = BemRepo.buscar_por_id(bem_id)
+        if not bem or bem.situacao != SituacaoBemEnum.em_manutencao:
+            return None
+        return BemRepo.buscar_saida_manutencao_aberta(bem_id)
+
+    @staticmethod
+    def _validar_movimento_manutencao(dados: DadosMovimentoManutencao) -> str:
+        comentario = (dados.comentario or "").strip()
+        if not comentario:
+            raise MovimentacaoInvalidaError("Informe um comentário (ex.: empresa, defeito, serviço).")
+        if dados.data > date.today():
+            raise MovimentacaoInvalidaError("A data não pode ser futura.")
+        return comentario[:255]
 
     def historico_manutencao(self, usuario_id: int, bem_id: int) -> list:
         """
@@ -841,15 +981,43 @@ class PatrimonioService:
                            data_fim: date | None = None,
                            localizacao_ids: list[int] | None = None) -> list:
         """
-        Manutenções realizadas em bens, opcionalmente filtradas por período —
-        sem as duas datas, devolve todo o histórico. `localizacao_ids`
-        filtra pela localização atual do bem.
+        Registros do relatório de manutenções, do mais recente ao mais
+        antigo: manutenções feitas no local, RETORNOS de manutenção externa
+        (o registro que o retorno grava) e SAÍDAS para manutenção (das
+        movimentações — migração 012). Sem as duas datas, todo o histórico.
+        `localizacao_ids` filtra pela localização do bem.
 
         Raises:
             PermissaoNegadaError
         """
         self._resolver_usuario_autorizado(usuario_id, "relatorios_patrimonio")
-        return ManutencaoRepo.listar_periodo(data_ini, data_fim, localizacao_ids)
+        registros = []
+        for m in ManutencaoRepo.listar_periodo(data_ini, data_fim, localizacao_ids):
+            retorno = m.descricao.startswith(PREFIXO_RETORNO)
+            registros.append(RegistroManutencaoRelatorio(
+                data=m.data_manutencao, tipo="retorno" if retorno else "local",
+                tombo=m.bem.tombo, descricao_bem=m.bem.descricao,
+                texto=m.descricao[len(PREFIXO_RETORNO):] if retorno else m.descricao,
+                usuario=m.usuario.nome if m.usuario else "—"))
+
+        # Saídas: a consulta é por instante UTC; a margem de um dia de cada lado
+        # cobre o fuso, e o corte exato é pela data de Brasília.
+        inicio = datetime.combine(data_ini, datetime.min.time()) - timedelta(days=1) if data_ini else datetime(2000, 1, 1)
+        fim = datetime.combine(data_fim, datetime.max.time()) + timedelta(days=1) if data_fim else datetime.utcnow() + timedelta(days=1)
+        for mov in BemRepo.historico_movimentacao(inicio, fim, localizacao_ids):
+            if mov.tipo != TipoMovimentacaoBemEnum.saida_manutencao:
+                continue
+            dia = para_horario_brasilia(mov.data_hora).date()
+            if (data_ini and dia < data_ini) or (data_fim and dia > data_fim):
+                continue
+            registros.append(RegistroManutencaoRelatorio(
+                data=dia, tipo="saida", tombo=mov.bem.tombo, descricao_bem=mov.bem.descricao,
+                texto=mov.motivo or "", usuario=mov.usuario.nome if mov.usuario else "—"))
+
+        # Mais recente primeiro; no mesmo dia, o retorno antes da saída.
+        ordem = {"retorno": 0, "local": 1, "saida": 2}
+        registros.sort(key=lambda r: (r.data, -ordem[r.tipo]), reverse=True)
+        return registros
 
     def relatorio_manutencoes(self, usuario_id: int, data_ini: date | None = None,
                               data_fim: date | None = None,

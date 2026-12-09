@@ -9,6 +9,7 @@ from tkinter import filedialog
 import customtkinter as ctk
 
 from fuso_horario import formatar
+from gui.componentes.tabela_canvas import TabelaCanvas, Coluna, Texto, Selo
 from gui.componentes.form_widgets import FeedbackBanner, SecaoFormulario
 from Modulo_05_admin import BackupManager
 from Modulo_04_notificacoes import NotificacaoService
@@ -16,7 +17,9 @@ from Modulo_04_notificacoes import NotificacaoService
 logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    COR_AZUL, COR_AZUL_M, COR_CINZA_E, COR_CINZA_B, COR_BRANCO, COR_VERM, COR_VERDE,
+    ALTURA_TOPBAR, COR_AZUL, COR_AZUL_H, COR_AZUL_M, COR_BRANCO, COR_CINZA_B, COR_CINZA_E,
+    COR_TEXTO, COR_TEXTO_AUX, COR_TEXTO_SEC, COR_VERDE, COR_VERDE_BG, COR_VERDE_T, COR_VERM,
+    COR_VERM_BG, FONTE_AUX, FONTE_CORPO, FONTE_ROTULO, FONTE_TITULO, fonte,
 )
 
 _JOB_NOME_BACKUP_SERVIDOR = "backup_automatico_servidor"
@@ -36,11 +39,11 @@ class TelaBackup(ctk.CTkFrame):
     # ── Construção ────────────────────────────────────────────────────────────
 
     def _construir(self):
-        topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=44, corner_radius=0)
+        topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=ALTURA_TOPBAR, corner_radius=0)
         topbar.pack(fill="x")
         topbar.pack_propagate(False)
         ctk.CTkLabel(topbar, text="Backup do banco de dados",
-                     font=ctk.CTkFont(size=13, weight="bold"),
+                     font=fonte(FONTE_TITULO, negrito=True),
                      text_color=COR_AZUL).pack(side="left", padx=16, pady=10)
 
         self._banner = FeedbackBanner(self)
@@ -57,7 +60,7 @@ class TelaBackup(ctk.CTkFrame):
             sec1,
             text="Gera um arquivo .sql via mysqldump no diretório selecionado.\n"
                  "O arquivo é nomeado automaticamente: sce_db_YYYYMMDD_HHMMSS.sql",
-            text_color="#5F5E5A", font=ctk.CTkFont(size=12),
+            text_color=COR_TEXTO_SEC, font=fonte(FONTE_CORPO),
             justify="left", anchor="w",
         ).pack(fill="x", padx=14, pady=(4, 10))
 
@@ -71,16 +74,16 @@ class TelaBackup(ctk.CTkFrame):
         self._entry_dir.grid(row=0, column=0, sticky="ew", padx=(0, 8))
 
         ctk.CTkButton(row_dir, text="Escolher...", width=90, height=32,
-                      fg_color=COR_BRANCO, text_color="#3d3d3a",
+                      fg_color=COR_BRANCO, text_color=COR_TEXTO,
                       border_width=1, border_color=COR_CINZA_B,
-                      hover_color=COR_CINZA_E, font=ctk.CTkFont(size=11),
+                      hover_color=COR_CINZA_E, font=fonte(FONTE_CORPO),
                       command=self._escolher_dir).grid(row=0, column=1)
 
         self._btn_backup = ctk.CTkButton(
             sec1, text="▶  Executar backup agora",
             width=200, height=36,
-            fg_color=COR_AZUL_M, hover_color="#1a5276",
-            font=ctk.CTkFont(size=12),
+            fg_color=COR_AZUL_M, text_color=COR_BRANCO, hover_color=COR_AZUL_H,
+            font=fonte(FONTE_CORPO),
             command=self._executar,
         )
         self._btn_backup.pack(anchor="w", padx=14, pady=(0, 4))
@@ -92,7 +95,7 @@ class TelaBackup(ctk.CTkFrame):
         sec2 = SecaoFormulario(scroll, titulo="Backup automático (servidor)")
         sec2.pack(fill="x", padx=16, pady=(10, 0))
 
-        info = ctk.CTkFrame(sec2, fg_color="#EAF3DE", corner_radius=6,
+        info = ctk.CTkFrame(sec2, fg_color=COR_VERDE_BG, corner_radius=6,
                              border_width=1, border_color=COR_VERDE)
         info.pack(fill="x", padx=14, pady=(4, 10))
         ctk.CTkLabel(
@@ -100,23 +103,25 @@ class TelaBackup(ctk.CTkFrame):
             text="✓  Backup diário automático configurado no servidor via Agendador de\n"
                  "    Tarefas do Windows (06:30), independente do SCE estar aberto —\n"
                  "    mitiga o risco R-01 do DAS. Histórico das últimas execuções abaixo.",
-            text_color="#155724", font=ctk.CTkFont(size=11),
+            text_color=COR_VERDE_T, font=fonte(FONTE_AUX),
             justify="left", anchor="w",
         ).pack(fill="x", padx=12, pady=8)
 
         row_hist_hdr = ctk.CTkFrame(sec2, fg_color="transparent")
         row_hist_hdr.pack(fill="x", padx=14, pady=(0, 4))
-        ctk.CTkLabel(row_hist_hdr, text="ÚLTIMAS EXECUÇÕES", text_color="#888780",
-                     font=ctk.CTkFont(size=10, weight="bold")).pack(side="left")
+        ctk.CTkLabel(row_hist_hdr, text="ÚLTIMAS EXECUÇÕES", text_color=COR_TEXTO_AUX,
+                     font=fonte(FONTE_ROTULO, negrito=True)).pack(side="left")
         ctk.CTkButton(row_hist_hdr, text="Atualizar", width=80, height=24,
-                      fg_color=COR_BRANCO, text_color="#3d3d3a",
+                      fg_color=COR_BRANCO, text_color=COR_TEXTO,
                       border_width=1, border_color=COR_CINZA_B,
-                      hover_color=COR_CINZA_E, font=ctk.CTkFont(size=10),
+                      hover_color=COR_CINZA_E, font=fonte(FONTE_CORPO),
                       command=self._carregar_historico_automatico).pack(side="right")
 
-        self._frame_historico = ctk.CTkFrame(sec2, fg_color=COR_BRANCO, corner_radius=6,
-                                              border_width=1, border_color=COR_CINZA_B)
-        self._frame_historico.pack(fill="x", padx=14, pady=(0, 12))
+        # Lista desenhada num canvas (seleção de linhas igual às demais listas).
+        self._tabela_hist = TabelaCanvas(sec2, [
+            Coluna("Executado em", 160), Coluna("Detalhe", 240, peso=1),
+            Coluna("Resultado", 110, alinhar="center")], copiavel=True, altura=280)
+        self._tabela_hist.pack(fill="x", padx=14, pady=(0, 12))
 
         # ── Instrução de restauração ──────────────────────────────────────────
         sec3 = SecaoFormulario(scroll, titulo="Restauração")
@@ -127,7 +132,7 @@ class TelaBackup(ctk.CTkFrame):
                  "  1. Conecte ao servidor  sce_db.\n"
                  "  2. Menu: Server → Data Import → Import from Self-Contained File.\n"
                  "  3. Selecione o arquivo .sql gerado nesta tela.",
-            text_color="#5F5E5A", font=ctk.CTkFont(size=11),
+            text_color=COR_TEXTO_SEC, font=fonte(FONTE_AUX),
             justify="left", anchor="w",
         ).pack(fill="x", padx=14, pady=(4, 12))
 
@@ -136,55 +141,25 @@ class TelaBackup(ctk.CTkFrame):
     # ── Histórico do backup automático ──────────────────────────────────────
 
     def _carregar_historico_automatico(self):
-        for w in self._frame_historico.winfo_children():
-            w.destroy()
-
         try:
             logs = NotificacaoService.listar_job_logs_por_nome(_JOB_NOME_BACKUP_SERVIDOR, limite=10)
-            registros = [
-                (r.executado_em, r.sucesso, r.detalhe) for r in logs
-            ]
         except Exception as exc:
             logger.error("Erro ao carregar histórico de backup automático: %s", exc)
-            ctk.CTkLabel(
-                self._frame_historico,
-                text=f"Não foi possível carregar o histórico: {exc}",
-                text_color=COR_VERM, font=ctk.CTkFont(size=11),
-                wraplength=560, justify="left", anchor="w",
-            ).pack(fill="x", padx=10, pady=10)
+            self._tabela_hist.mostrar_mensagem(f"Não foi possível carregar o histórico: {exc}")
             return
 
-        if not registros:
-            ctk.CTkLabel(
-                self._frame_historico,
-                text="Nenhuma execução registrada ainda. Verifique se a tarefa "
-                     "agendada foi configurada no servidor (ver backup_script/).",
-                text_color="#888780", font=ctk.CTkFont(size=11),
-                wraplength=560, justify="left", anchor="w",
-            ).pack(fill="x", padx=10, pady=10)
+        if not logs:
+            self._tabela_hist.mostrar_mensagem(
+                "Nenhuma execução registrada ainda. Verifique se a tarefa agendada "
+                "foi configurada no servidor (ver backup_script/).")
             return
 
-        for i, (executado_em, sucesso, detalhe) in enumerate(registros):
-            bg = COR_BRANCO if i % 2 == 0 else COR_CINZA_E
-            row = ctk.CTkFrame(self._frame_historico, fg_color=bg, corner_radius=0)
-            row.pack(fill="x")
-            row.grid_columnconfigure(1, weight=1)
-
-            ctk.CTkLabel(row, text=formatar(executado_em, "%d/%m/%Y %H:%M:%S"), text_color="#3d3d3a",
-                         font=ctk.CTkFont(size=11), width=140, anchor="w"
-                         ).grid(row=0, column=0, padx=(10, 4), pady=6, sticky="w")
-
-            ctk.CTkLabel(row, text=(detalhe or ""), text_color="#5F5E5A",
-                         font=ctk.CTkFont(size=11), anchor="w", justify="left"
-                         ).grid(row=0, column=1, padx=4, pady=6, sticky="w")
-
-            status_txt = "Sucesso" if sucesso else "Falha"
-            fg_status  = COR_VERDE if sucesso else COR_VERM
-            bg_status  = "#EAF3DE" if sucesso else "#FCEBEB"
-            ctk.CTkLabel(row, text=status_txt, fg_color=bg_status, text_color=fg_status,
-                         font=ctk.CTkFont(size=9, weight="bold"), corner_radius=6,
-                         padx=6, pady=2, width=70
-                         ).grid(row=0, column=2, padx=(4, 10), pady=6)
+        self._tabela_hist.limpar()
+        self._tabela_hist.adicionar_linhas([
+            [Texto(formatar(r.executado_em, "%d/%m/%Y %H:%M:%S")), Texto(r.detalhe or "", cor=COR_TEXTO_SEC),
+             Selo("Sucesso", COR_VERDE_BG, COR_VERDE_T) if r.sucesso else Selo("Falha", COR_VERM_BG, COR_VERM)]
+            for r in logs
+        ])
 
     # ── Ações ─────────────────────────────────────────────────────────────────
 

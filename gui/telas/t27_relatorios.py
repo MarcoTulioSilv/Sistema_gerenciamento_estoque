@@ -16,16 +16,29 @@ import customtkinter as ctk
 
 from fuso_horario import formatar
 
+from gui.componentes.calendario import adicionar_calendario_periodo
 from gui.componentes.form_widgets import FeedbackBanner
-from gui.componentes.tabela_scroll import TabelaScroll
+from gui.componentes.tabela_canvas import TabelaCanvas, Coluna, Texto
 from gui.componentes.filtro_multiselect import FiltroMultiSelect
 from Modulo_07_patrimonio import PatrimonioService, InventarioService, PatrimonioError
 
 logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    COR_PETROLEO, COR_PETROLEO_M, COR_PETROLEO_L, COR_CINZA_E, COR_CINZA_B, COR_BRANCO, COR_VERM,
+    COR_VERDE_BG,
+    COR_AMBER_BG,
+    FONTE_TITULO, ALTURA_OPCAO, ALTURA_TOPBAR, COR_BRANCO, COR_CINZA_B, COR_CINZA_E,
+    COR_PETROLEO, COR_PETROLEO_L, COR_PETROLEO_M, COR_TEXTO_AUX, COR_TEXTO_FORTE, FONTE_AUX,
+    FONTE_CORPO, FONTE_ROTULO, fonte,
 )
+
+
+# Destaque das linhas de manutenção externa nos relatórios (migração 012):
+# saída em âmbar, retorno em verde — mesmas cores do XLSX.
+_FUNDO_MANUTENCAO = {
+    "saida_manutencao": COR_AMBER_BG, "retorno_manutencao": COR_VERDE_BG,
+    "saida": COR_AMBER_BG, "retorno": COR_VERDE_BG,
+}
 
 _TIPOS = [
     ("bens_ativos", "Bens ativos", "Acervo agrupado por setor e sala."),
@@ -57,11 +70,11 @@ class TelaRelatoriosPatrimonio(ctk.CTkFrame):
     # ── Construção ────────────────────────────────────────────────────────────
 
     def _construir(self):
-        topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=44, corner_radius=0)
+        topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=ALTURA_TOPBAR, corner_radius=0)
         topbar.pack(fill="x")
         topbar.pack_propagate(False)
         ctk.CTkLabel(topbar, text="Relatórios de patrimônio",
-                     font=ctk.CTkFont(size=13, weight="bold"),
+                     font=fonte(FONTE_TITULO, negrito=True),
                      text_color=COR_PETROLEO).pack(side="left", padx=16, pady=10)
 
         self._banner = FeedbackBanner(self)
@@ -71,7 +84,7 @@ class TelaRelatoriosPatrimonio(ctk.CTkFrame):
                             border_width=1, border_color=COR_CINZA_B)
         card.pack(fill="x", padx=16, pady=16)
 
-        ctk.CTkLabel(card, text="Tipo de relatório", font=ctk.CTkFont(size=12, weight="bold"),
+        ctk.CTkLabel(card, text="Tipo de relatório", font=fonte(FONTE_ROTULO, negrito=True),
                     text_color=COR_PETROLEO).pack(anchor="w", padx=16, pady=(14, 4))
 
         grade_tipos = ctk.CTkFrame(card, fg_color="transparent")
@@ -82,13 +95,13 @@ class TelaRelatoriosPatrimonio(ctk.CTkFrame):
             wrap.grid(row=i // 3, column=i % 3, padx=6, pady=6, sticky="nsew")
             grade_tipos.grid_columnconfigure(i % 3, weight=1)
             ctk.CTkRadioButton(wrap, text=titulo, variable=self._var_tipo, value=chave,
-                               font=ctk.CTkFont(size=12, weight="bold"),
-                               command=self._ao_selecionar_tipo).pack(anchor="w", padx=10, pady=(8, 0))
-            ctk.CTkLabel(wrap, text=descricao, text_color="#888780", font=ctk.CTkFont(size=10),
+                               font=fonte(FONTE_ROTULO, negrito=True),
+                               command=self._ao_selecionar_tipo, height=ALTURA_OPCAO).pack(anchor="w", padx=10, pady=(8, 0))
+            ctk.CTkLabel(wrap, text=descricao, text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX),
                         wraplength=220, justify="left", anchor="w"
                         ).pack(anchor="w", padx=30, pady=(0, 8))
 
-        ctk.CTkLabel(card, text="Filtros", font=ctk.CTkFont(size=12, weight="bold"),
+        ctk.CTkLabel(card, text="Filtros", font=fonte(FONTE_ROTULO, negrito=True),
                     text_color=COR_PETROLEO).pack(anchor="w", padx=16, pady=(12, 4))
         self._area_filtros = ctk.CTkFrame(card, fg_color="transparent")
         self._area_filtros.pack(fill="x", padx=16, pady=(0, 8))
@@ -104,7 +117,7 @@ class TelaRelatoriosPatrimonio(ctk.CTkFrame):
                      border_width=1, border_color=COR_CINZA_B, hover_color=COR_CINZA_E,
                      command=self._enviar_email).pack(side="left", padx=(0, 8))
         ctk.CTkButton(rodape, text="Gerar XLSX", width=130, height=32,
-                     fg_color=COR_PETROLEO_M, hover_color=COR_PETROLEO,
+                     fg_color=COR_PETROLEO_M, text_color=COR_BRANCO, hover_color=COR_PETROLEO,
                      command=self._gerar_xlsx).pack(side="left")
 
         self._montar_filtros()
@@ -144,7 +157,7 @@ class TelaRelatoriosPatrimonio(ctk.CTkFrame):
             rotulos = [self._rotulo_sessao(s) for s in self._sessoes] or ["Nenhuma sessão encontrada"]
             self._opt_sessao = ctk.CTkOptionMenu(
                 self._area_filtros, values=rotulos, width=380, height=32,
-                fg_color=COR_BRANCO, button_color=COR_PETROLEO_M, text_color="#161614")
+                fg_color=COR_BRANCO, button_color=COR_PETROLEO_M, text_color=COR_TEXTO_FORTE)
             self._opt_sessao.pack(side="left")
 
         elif self._tipo_atual == "historico_movimentacao":
@@ -166,7 +179,7 @@ class TelaRelatoriosPatrimonio(ctk.CTkFrame):
                 self._area_filtros, label="Localização:", valores=labels_loc, largura=200)
             self._filtro_localizacao.pack(side="left", padx=(0, 16))
             ctk.CTkLabel(self._area_filtros, text="(opcional — vazio mostra tudo)",
-                        text_color="#888780", font=ctk.CTkFont(size=10)).pack(side="left", padx=(0, 8))
+                        text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX)).pack(side="left", padx=(0, 8))
             self._campo_data_ini, self._campo_data_fim = self._adicionar_campos_periodo(padrao_ini=None)
 
     def _adicionar_campos_periodo(self, padrao_ini: date | None):
@@ -180,6 +193,7 @@ class TelaRelatoriosPatrimonio(ctk.CTkFrame):
         campo_fim = ctk.CTkEntry(self._area_filtros, placeholder_text="dd/mm/aaaa", width=110, height=32)
         campo_fim.insert(0, date.today().strftime("%d/%m/%Y"))
         campo_fim.pack(side="left")
+        adicionar_calendario_periodo(campo_ini, campo_fim, cor=COR_PETROLEO_M)
         return campo_ini, campo_fim
 
     def _rotulo_sessao(self, sessao) -> str:
@@ -230,9 +244,10 @@ class TelaRelatoriosPatrimonio(ctk.CTkFrame):
             loc_ids = self._loc_ids_selecionadas()
             bens = self._servico.listar_bens_ativos(self._usuario.id, loc_ids)
             colunas = [("Tombo", 90), ("Descrição", 260), ("Marca/modelo", 160),
-                      ("Localização", 200), ("Nota fiscal", 120)]
+                      ("Localização", 200), ("Nota fiscal", 120), ("Situação", 130)]
             linhas = [[b.tombo, b.descricao, b.marca_modelo or "—",
-                      b.localizacao.nome_completo if b.localizacao else "—", b.nota_fiscal or "—"]
+                      b.localizacao.nome_completo if b.localizacao else "—", b.nota_fiscal or "—",
+                      "Manutenção" if b.situacao.value == "em_manutencao" else "Ativo"]
                      for b in bens]
             gerar = lambda: self._servico.relatorio_bens_ativos(self._usuario.id, loc_ids)
             enviar = lambda: self._servico.enviar_relatorio_bens_ativos(self._usuario.id, loc_ids)
@@ -262,16 +277,20 @@ class TelaRelatoriosPatrimonio(ctk.CTkFrame):
             colunas = [("Data/Hora", 130), ("Tombo", 90), ("Descrição", 220), ("Tipo", 140),
                       ("Origem", 180), ("Destino", 180), ("Motivo", 200), ("Usuário", 140)]
             _tipo_label = {"cadastro": "Cadastro", "transferencia": "Transferência",
-                          "ajuste_inventario": "Ajuste de inventário", "baixa": "Baixa"}
+                          "ajuste_inventario": "Ajuste de inventário", "baixa": "Baixa",
+                          "saida_manutencao": "Saída para manutenção",
+                          "retorno_manutencao": "Retorno de manutenção"}
             linhas = [[formatar(m.data_hora, "%d/%m/%Y %H:%M"), m.bem.tombo, m.bem.descricao,
                       _tipo_label.get(m.tipo.value, m.tipo.value),
                       m.localizacao_origem.nome_completo if m.localizacao_origem else "—",
                       m.localizacao_destino.nome_completo if m.localizacao_destino else "—",
                       m.motivo or "—", m.usuario.nome]
                      for m in movs]
+            # Saída para manutenção em âmbar, retorno em verde.
+            fundos = [_FUNDO_MANUTENCAO.get(m.tipo.value) for m in movs]
             gerar = lambda: self._servico.relatorio_historico_movimentacao(self._usuario.id, dt_ini, dt_fim, loc_ids)
             enviar = lambda: self._servico.enviar_historico_movimentacao(self._usuario.id, dt_ini, dt_fim, loc_ids)
-            return colunas, linhas, gerar, enviar
+            return colunas, linhas, gerar, enviar, fundos
 
         if self._tipo_atual == "bens_baixados":
             loc_ids = self._loc_ids_selecionadas()
@@ -294,19 +313,22 @@ class TelaRelatoriosPatrimonio(ctk.CTkFrame):
         loc_ids = self._loc_ids_selecionadas()
         data_ini = self._parse_data(self._campo_data_ini, obrigatoria=False)
         data_fim = self._parse_data(self._campo_data_fim, obrigatoria=False)
-        manutencoes = self._servico.listar_manutencoes(self._usuario.id, data_ini, data_fim, loc_ids)
-        colunas = [("Tombo", 90), ("Descrição", 220), ("Data manutenção", 130),
-                  ("Serviço realizado", 320), ("Registrado por", 140)]
-        linhas = [[m.bem.tombo, m.bem.descricao, m.data_manutencao.strftime("%d/%m/%Y"),
-                  m.descricao, m.usuario.nome]
-                 for m in manutencoes]
+        registros = self._servico.listar_manutencoes(self._usuario.id, data_ini, data_fim, loc_ids)
+        colunas = [("Tombo", 90), ("Descrição", 220), ("Data", 110), ("Tipo", 110),
+                  ("Comentário / serviço", 320), ("Registrado por", 140)]
+        _tipo = {"saida": "Saída", "retorno": "Retorno", "local": "No local"}
+        linhas = [[r.tombo, r.descricao_bem, r.data.strftime("%d/%m/%Y"), _tipo.get(r.tipo, r.tipo),
+                  r.texto, r.usuario]
+                 for r in registros]
+        fundos = [_FUNDO_MANUTENCAO.get(r.tipo) for r in registros]
         gerar = lambda: self._servico.relatorio_manutencoes(self._usuario.id, data_ini, data_fim, loc_ids)
         enviar = lambda: self._servico.enviar_relatorio_manutencoes(self._usuario.id, data_ini, data_fim, loc_ids)
-        return colunas, linhas, gerar, enviar
+        return colunas, linhas, gerar, enviar, fundos
 
     def _visualizar(self):
         try:
-            colunas, linhas, gerar, enviar = self._dados_e_colunas_atuais()
+            colunas, linhas, gerar, enviar, *resto = self._dados_e_colunas_atuais()
+            fundos = resto[0] if resto else None
         except (ValueError, PatrimonioError) as exc:
             self._banner.erro(str(exc))
             return
@@ -319,7 +341,7 @@ class TelaRelatoriosPatrimonio(ctk.CTkFrame):
             self._painel_visualizacao.destroy()
         titulo = dict((c, t) for c, t, _ in _TIPOS)[self._tipo_atual]
         self._painel_visualizacao = _PainelVisualizacaoRelatorio(
-            self, titulo=titulo, colunas=colunas, linhas=linhas,
+            self, titulo=titulo, colunas=colunas, linhas=linhas, fundos=fundos,
             on_gerar=lambda: self._concluir_gerar(gerar),
             on_enviar=lambda: self._concluir_enviar(enviar),
             on_fechar=self._fechar_painel_visualizacao,
@@ -392,12 +414,12 @@ class TelaRelatoriosPatrimonio(ctk.CTkFrame):
 class _PainelVisualizacaoRelatorio(ctk.CTkFrame):
     """
     Painel flutuante de pré-visualização — mesma tabela que viraria XLSX,
-    renderizada via TabelaScroll (cabeçalho+linhas na mesma grade, scroll
-    vertical e horizontal reais). Tem seus próprios botões Enviar/Gerar,
+    desenhada com TabelaCanvas (rápida com centenas de linhas, seleção de
+    linhas e Ctrl+C). Tem seus próprios botões Enviar/Gerar,
     chamando as mesmas funções de serviço da tela principal.
     """
 
-    def __init__(self, master, titulo, colunas, linhas, on_gerar, on_enviar, on_fechar):
+    def __init__(self, master, titulo, colunas, linhas, on_gerar, on_enviar, on_fechar, fundos=None):
         super().__init__(master, fg_color=COR_BRANCO, corner_radius=10,
                          border_width=1, border_color=COR_CINZA_B)
         self._on_gerar = on_gerar
@@ -407,36 +429,27 @@ class _PainelVisualizacaoRelatorio(ctk.CTkFrame):
         topo = ctk.CTkFrame(self, fg_color="transparent")
         topo.pack(fill="x", padx=16, pady=(14, 6))
         ctk.CTkLabel(topo, text=f"Pré-visualização — {titulo}",
-                    font=ctk.CTkFont(size=13, weight="bold"),
+                    font=fonte(FONTE_CORPO, negrito=True),
                     text_color=COR_PETROLEO).pack(side="left")
         ctk.CTkButton(topo, text="✕", width=28, height=28, fg_color="transparent",
-                     text_color="#888780", hover_color=COR_CINZA_E,
+                     text_color=COR_TEXTO_AUX, hover_color=COR_CINZA_E,
                      command=self._on_fechar).pack(side="right")
 
         ctk.CTkLabel(self, text=f"{len(linhas)} registro(s)",
-                    text_color="#888780", font=ctk.CTkFont(size=10)
+                    text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX)
                     ).pack(anchor="w", padx=16, pady=(0, 6))
 
-        tabela = TabelaScroll(self, fg_color_grade=COR_BRANCO,
-                              border_width=1, border_color=COR_CINZA_B, corner_radius=0)
+        # Lista desenhada num canvas: relatórios com centenas de linhas abrem
+        # na hora, e as linhas podem ser selecionadas / copiadas (Ctrl+C).
+        # A largura de cada coluna do relatório vira mínimo e peso.
+        tabela = TabelaCanvas(self, [Coluna(nome, max(80, int(largura * 0.7)), peso=max(1, largura // 100))
+                                     for nome, largura in colunas],
+                              copiavel=True, cor_selecao=COR_PETROLEO_L, cor_marca_selecao=COR_PETROLEO_M)
         tabela.pack(fill="both", expand=True, padx=16, pady=(0, 8))
-        grade = tabela.grade
-        for col, (_, largura) in enumerate(colunas):
-            grade.grid_columnconfigure(col, minsize=largura)
-        for col, (nome, _) in enumerate(colunas):
-            ctk.CTkLabel(grade, text=nome.upper(), text_color="#888780", corner_radius=6,
-                        font=ctk.CTkFont(size=9, weight="bold"), fg_color=COR_PETROLEO_L,
-                        anchor="center").grid(row=0, column=col, padx=8, pady=6, sticky="nsew")
         if not linhas:
-            ctk.CTkLabel(grade, text="Nenhum registro encontrado.", text_color=COR_VERM,
-                        font=ctk.CTkFont(size=12)
-                        ).grid(row=1, column=0, columnspan=len(colunas), pady=20)
-        for i, linha in enumerate(linhas, 1):
-            bg = COR_BRANCO if i % 2 == 1 else COR_CINZA_E
-            for col, val in enumerate(linha):
-                ctk.CTkLabel(grade, text=str(val), text_color="#3d3d3a", fg_color=bg, corner_radius= 6,
-                            font=ctk.CTkFont(size=11), anchor="w"
-                            ).grid(row=i, column=col, padx=8, pady=4, sticky="nsew")
+            tabela.mostrar_mensagem("Nenhum registro encontrado.")
+        else:
+            tabela.adicionar_linhas([[Texto(str(v)) for v in linha] for linha in linhas], fundos=fundos)
 
         rodape = ctk.CTkFrame(self, fg_color="transparent")
         rodape.pack(fill="x", padx=16, pady=(0, 14))
@@ -445,5 +458,5 @@ class _PainelVisualizacaoRelatorio(ctk.CTkFrame):
                      border_width=1, border_color=COR_CINZA_B, hover_color=COR_CINZA_E,
                      command=self._on_enviar).pack(side="left", padx=(0, 8))
         ctk.CTkButton(rodape, text="Gerar XLSX", width=130, height=32,
-                     fg_color=COR_PETROLEO_M, hover_color=COR_PETROLEO,
+                     fg_color=COR_PETROLEO_M, text_color=COR_BRANCO, hover_color=COR_PETROLEO,
                      command=self._on_gerar).pack(side="left")

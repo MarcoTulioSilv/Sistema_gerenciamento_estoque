@@ -295,6 +295,7 @@ class SituacaoBemEnum(str, enum.Enum):
     ativo       = "ativo"
     em_apuracao = "em_apuracao"   # não localizado em sessão fechada (RN-15)
     baixado     = "baixado"       # baixa registrada (RN-12)
+    em_manutencao = "em_manutencao"   # fora da clínica para manutenção (migração 012)
 
 
 class TipoMovimentacaoBemEnum(str, enum.Enum):
@@ -302,6 +303,8 @@ class TipoMovimentacaoBemEnum(str, enum.Enum):
     transferencia     = "transferencia"
     ajuste_inventario = "ajuste_inventario"   # sempre vinculado a inventario_id
     baixa             = "baixa"
+    saida_manutencao  = "saida_manutencao"    # bem sai da clínica (migração 012)
+    retorno_manutencao = "retorno_manutencao" # bem volta (migração 012)
 
 
 class MotivoBaixaEnum(str, enum.Enum):
@@ -346,6 +349,8 @@ class TipoEventoLogEnum(str, enum.Enum):
     sessao_fechada         = "sessao_fechada"
     sessao_cancelada       = "sessao_cancelada"
     dispositivo_pareado    = "dispositivo_pareado"
+    bem_saiu_manutencao     = "bem_saiu_manutencao"      # migração 012
+    bem_retornou_manutencao = "bem_retornou_manutencao"  # migração 012
 
 
 # ─── MODELOS DO MOD-07 ──────────────────────────────────────────────────────

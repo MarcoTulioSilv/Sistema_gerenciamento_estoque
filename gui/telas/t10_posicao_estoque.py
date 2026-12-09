@@ -8,34 +8,39 @@ import logging
 import customtkinter as ctk
 
 from Modulo_02_estoque import EstoqueService
-from gui.componentes.form_widgets import FeedbackBanner
-from gui.componentes.tabela_scroll import TabelaScroll
+from gui.componentes.form_widgets import FeedbackBanner, botao_voltar_se_houver
+from gui.componentes.tabela_canvas import TabelaCanvas, Coluna, Texto, Selo, Botao, Botoes
 
 logger= logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    COR_AZUL, COR_AZUL_M, COR_CINZA_E, COR_CINZA_B, COR_BRANCO, COR_VERM,
+    ALTURA_CONTROLE, ALTURA_TOPBAR, COR_AMBER_BG, COR_AMBER_T, COR_AZUL, COR_AZUL_M,
+    COR_BRANCO, COR_CINZA_B, COR_CINZA_E, COR_NEUTRO_BG, COR_TEXTO, COR_TEXTO_AUX,
+    COR_TEXTO_FORTE, COR_TEXTO_SEC, COR_VERDE_BG, COR_VERDE_T, COR_VERM, COR_VERM_BG,
+    FONTE_AUX, FONTE_CORPO, FONTE_TITULO, fonte,
 )
 
 _SITUACAO_COR = {
-    "Vencido":       ("#FCEBEB", "#A32D2D"),
-    "Vence em 7d":   ("#FCEBEB", "#A32D2D"),
-    "Vence em 15d":   ("#FAEEDA", "#854F0B"),
-    "Vence em 30d":  ("#FAEEDA", "#854F0B"),
-    "Normal":        ("#EAF3DE", "#27500A"),
-    "Uso Contínuo":   ("#EAF3DE", "#27500A"),
+    "Vencido":       (COR_VERM_BG, COR_VERM),
+    "Vence em 7d":   (COR_VERM_BG, COR_VERM),
+    "Vence em 15d":   (COR_AMBER_BG, COR_AMBER_T),
+    "Vence em 30d":  (COR_AMBER_BG, COR_AMBER_T),
+    "Normal":        (COR_VERDE_BG, COR_VERDE_T),
+    "Uso Contínuo":   (COR_VERDE_BG, COR_VERDE_T),
 }
 
+# Larguras mínimas na escala 1,0; as colunas com peso dividem a sobra e
+# quebram o texto. A soma das mínimas cabe em 1280×720 sem rolagem lateral.
 _COLUNAS = [
-    ("Produto",     200),
-    ("Lote",         150),
-    ("Nota Fiscal",  100),
-    ("Centro",       100),
-    ("Unidade de estoque", 100),
-    ("Qtd atual",    80),
-    ("Vencimento",  100),
-    ("Situação",    120),
-    ("Ações",       150),
+    Coluna("Produto",     150, peso=4),
+    Coluna("Lote",         90, peso=1),
+    Coluna("Nota fiscal",  84, peso=1),
+    Coluna("Centro",       96),
+    Coluna("Unidade",      84),
+    Coluna("Qtd atual",    76, alinhar="center"),
+    Coluna("Vencimento",   96, alinhar="center"),
+    Coluna("Situação",    116, alinhar="center"),
+    Coluna("Ações",       180, alinhar="center"),
 ]
 
 
@@ -69,16 +74,17 @@ class TelaPosicaoEstoque(ctk.CTkFrame):
 
     #___ Construçãp_________________________________________________________________________________________
     def _construir(self):
-        self._topbar=ctk.CTkFrame(self,fg_color=COR_BRANCO, height=44, corner_radius=0)
+        self._topbar=ctk.CTkFrame(self,fg_color=COR_BRANCO, height=ALTURA_TOPBAR, corner_radius=0)
         self._topbar.pack(fill="x")
         self._topbar.pack_propagate(False)
+        botao_voltar_se_houver(self._topbar, self._on_navigate)
         ctk.CTkLabel(self._topbar, text="Estado atual do estoque",
-                     font=ctk.CTkFont(size=13, weight="bold"),
+                     font=fonte(FONTE_TITULO, negrito=True),
                      text_color=COR_AZUL).pack(side="left", padx=16, pady=10)
-        ctk.CTkButton(self._topbar, text="atualizar", width=90, height=28,
-                      fg_color=COR_BRANCO, text_color="#161614",
+        ctk.CTkButton(self._topbar, text="Atualizar", width=90, height=ALTURA_CONTROLE,
+                      fg_color=COR_BRANCO, text_color=COR_TEXTO_FORTE,
                       border_width=1, border_color=COR_CINZA_B,
-                      hover_color=COR_CINZA_E, font=ctk.CTkFont(size=11),
+                      hover_color=COR_CINZA_E, font=fonte(FONTE_CORPO),
                       command=self._carregar).pack(side="right", padx=16, pady=8)
         
         #Filtros
@@ -95,7 +101,7 @@ class TelaPosicaoEstoque(ctk.CTkFrame):
         self._opt_centro= ctk.CTkOptionMenu(
             filt, values=["Todos os centros", "Almoxarifado", "Farmacia","Deposito"],
             width=150, height=32, corner_radius=6,
-            fg_color=COR_BRANCO, button_color= COR_AZUL_M, text_color="#161614",
+            fg_color=COR_BRANCO, button_color= COR_AZUL_M, text_color=COR_TEXTO_FORTE,
             command=lambda _: self._filtrar())
         self._opt_centro.pack(side="left", padx=8)
 
@@ -104,12 +110,12 @@ class TelaPosicaoEstoque(ctk.CTkFrame):
             values=["Todas as situações", "Normal", 
                     "Vence em 30d", "Vence em 15d", "Vence em 7d", "Vencido"],
                     width=170, height=32, corner_radius=6,
-                    fg_color=COR_BRANCO, button_color=COR_AZUL_M, text_color="#161614",
+                    fg_color=COR_BRANCO, button_color=COR_AZUL_M, text_color=COR_TEXTO_FORTE,
                     command=lambda _: self._filtrar())
         self._opt_situacao.pack(side="left", padx=(0,8))
 
-        ctk.CTkButton(filt, text="limpar", width=70, height=32,
-                      fg_color=COR_BRANCO, text_color="#161614",
+        ctk.CTkButton(filt, text="Limpar", width=70, height=32,
+                      fg_color=COR_BRANCO, text_color=COR_TEXTO_FORTE,
                       border_width=1, border_color=COR_CINZA_B,
                       hover_color=COR_CINZA_E,
                       command= self._limpar_filtros).pack(side="left")
@@ -117,30 +123,13 @@ class TelaPosicaoEstoque(ctk.CTkFrame):
         self._banner= FeedbackBanner(self)
         self._banner.pack(fill="x", padx=16)
         
-        # Tabela: cabeçalho (row 0) e linhas de dados (row 1+) compartilham a
-        # MESMA grade (self._tabela.grade) — garante alinhamento de coluna
-        # de verdade, e dá scroll vertical + horizontal juntos (ver
-        # gui/componentes/tabela_scroll.py).
-        self._tabela = TabelaScroll(self, fg_color_grade=COR_BRANCO,
-                                    border_width=1, border_color=COR_CINZA_B, corner_radius=0)
+        # Lista desenhada num canvas (TabelaCanvas): widgets por célula
+        # travavam o scroll infinito e o A+/A-. Duplo clique copia a célula.
+        self._tabela = TabelaCanvas(self, _COLUNAS, copiavel=True)
         self._tabela.pack(fill="both", expand=True, padx=16, pady=(10, 0))
 
-        grade = self._tabela.grade
-        for col, (txt, largura) in enumerate(_COLUNAS):
-            grade.grid_columnconfigure(col, minsize=largura)
-        grade.grid_columnconfigure(0, weight=1)  # Produto — absorve o espaço sobrando
-
-        for col, (txt, largura) in enumerate(_COLUNAS):
-            ancora = "center" if col !=0 else "w"
-            celula = ctk.CTkFrame(grade, fg_color="#FFFFFF", corner_radius=0)
-            celula.grid(row=0, column=col, sticky="nsew")
-            ctk.CTkLabel(celula, text=txt.upper(), text_color="#888780",
-                         font=ctk.CTkFont(size=9, weight="bold"),
-                         anchor=ancora
-                         ).pack(fill="x", expand=True, padx=6, pady=5)
-
         self._lbl_rodape= ctk.CTkLabel(
-            self, text="", text_color="#888780", font=ctk.CTkFont(size=10))
+            self, text="", text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX))
         self._lbl_rodape.pack(anchor="w", padx=18, pady=(0,8))
     
     
@@ -201,7 +190,7 @@ class TelaPosicaoEstoque(ctk.CTkFrame):
         # --- ATIVA A PAGINAÇÃO ---
         self._lista_filtrada_atual = filtrados
         self._pagina_atual = 0
-        self._tabela.limpar_linhas(a_partir_da_row=1)
+        self._tabela.limpar()
         self._renderizar_proxima_pagina()
 
     def _renderizar_proxima_pagina(self):
@@ -221,8 +210,7 @@ class TelaPosicaoEstoque(ctk.CTkFrame):
 
         if not self._carregando_pagina and inicio_proxima < len(self._lista_filtrada_atual):
             try:
-                _, bottom = self._tabela._canvas.yview()
-                if bottom >= 0.95:
+                if self._tabela.fracao_final_visivel() >= 0.95:
                     self._renderizar_proxima_pagina()
             except Exception:
                 pass
@@ -243,94 +231,69 @@ class TelaPosicaoEstoque(ctk.CTkFrame):
         self._filtrar()
 
     def _renderizar(self, linhas, indice_inicial: int):
-        grade = self._tabela.grade
-
         if not linhas and indice_inicial == 0:
-            ctk.CTkLabel(grade, text="Nenhum lote encontrado.",
-                        text_color=COR_VERM,
-                        font= ctk.CTkFont(size=12)
-                        ).grid(row=1, column=0, columnspan=len(_COLUNAS), pady=24)
+            self._tabela.mostrar_mensagem("Nenhum lote encontrado.")
             self._lbl_rodape.configure(text="")
             return
 
-        for offset, (dto, situacao) in enumerate(linhas):
-            i = indice_inicial + offset
-            row_idx = i + 1  # row 0 é o cabeçalho, na mesma grade
-            bg = COR_BRANCO if i % 2 == 0 else COR_CINZA_E
-
-            lote_str= dto.num_lote if dto.num_lote else"S/L"
+        novas = []
+        for dto, situacao in linhas:
             venc_str = dto.data_vencimento.strftime("%d/%m/%Y") if dto.data_vencimento else "—"
-
-            valores = [
-                dto.produto_nome,
-                lote_str,
-                dto.nota_fiscal or "S/N",
-                dto.centro_alocacao.value.capitalize(),
-                dto.unidade_estoque.value.capitalize(),
-                str(dto.quantidade_atual),
-                venc_str
-            ]
-
-            for col, val in enumerate(valores):
-                ancora = "w" if col <= 3 else "center"
-                ctk.CTkLabel(grade, text=val, text_color="#3d3d3a", fg_color=bg,
-                             font=ctk.CTkFont(size=11), anchor=ancora, corner_radius= 5,
-                             ).grid(row=row_idx, column=col, padx=6, pady=4, sticky="nsew")
-
-            # Badge situação
-            fg_s, tc_s = _SITUACAO_COR.get(situacao, ("#F1EFE8", "#5F5E5A"))
-            wrap_situacao = ctk.CTkFrame(grade, fg_color="transparent", corner_radius=0)
-            wrap_situacao.grid(row=row_idx, column=7, padx=6, pady=6, sticky="nsew")
-            ctk.CTkLabel(wrap_situacao, text=situacao,
-                         fg_color=fg_s, text_color=tc_s,
-                         font=ctk.CTkFont(size=9, weight="bold"),
-                         corner_radius=6, padx=6, pady=2).pack()
-
-            #Ações — alinhadas à direita, fundo zebrado preenchendo a célula
-            wrap_acoes = ctk.CTkFrame(grade, fg_color="transparent", corner_radius=0)
-            wrap_acoes.grid(row=row_idx, column=8, padx=6, pady=4, sticky="nsew")
-
+            acoes = None
             if self.permissao:
-                acoes = ctk.CTkFrame(wrap_acoes, fg_color="transparent")
-                acoes.pack(side="right")
-
                 pid = dto.produto_id
-                ctk.CTkButton(
-                    acoes, text="Entrada", width=64, height=26,
-                    fg_color=COR_BRANCO, text_color="#3d3d3a",
-                    border_width=1, border_color=COR_CINZA_B,
-                    hover_color=COR_CINZA_E, font=ctk.CTkFont(size=11),
-                    command=lambda p=pid: self._on_navigate("entrada_manual", extra=p)
-                ).pack(side="left", padx=(0,4))
-
-                  #Retirada bloqueada para lotes vencidos
-                pode_retirar = situacao != "Vencido"
                 centro_val = dto.centro_alocacao.value
-                ctk.CTkButton(
-                    acoes, text="Retirada", width=64, height=26,
-                    fg_color=COR_BRANCO, text_color="#3d3d3a" if pode_retirar else "#AAAAAA",
-                    border_width=1, border_color=COR_CINZA_B,
-                    hover_color=COR_CINZA_E if pode_retirar else COR_BRANCO,
-                    font=ctk.CTkFont(size=11),
-                    state="normal" if pode_retirar else "disabled",
-                    command=(lambda p=pid, c=centro_val: self._on_navigate("retirada", extra={"produto_id": p, "centro_origem": c}))
-                    if pode_retirar else None,
-                ).pack(side="left")
+                pode_retirar = situacao != "Vencido"   # retirada bloqueada para lote vencido
+                acoes = Botoes([
+                    Botao("Entrada", lambda p=pid: self._on_navigate("entrada_manual", extra=p),
+                          cor=COR_TEXTO, hover=COR_CINZA_E),
+                    Botao("Retirada",
+                          lambda p=pid, c=centro_val: self._on_navigate(
+                              "retirada", extra={"produto_id": p, "centro_origem": c}),
+                          cor=COR_TEXTO, hover=COR_CINZA_E, ativo=pode_retirar),
+                ])
+            novas.append([
+                Texto(dto.produto_nome),
+                Texto(dto.num_lote or "S/L"),
+                Texto(dto.nota_fiscal or "S/N"),
+                Texto(dto.centro_alocacao.value.capitalize()),
+                Texto(dto.unidade_estoque.value.capitalize()),
+                Texto(str(dto.quantidade_atual)),
+                Texto(venc_str),
+                Selo(situacao, *_SITUACAO_COR.get(situacao, (COR_NEUTRO_BG, COR_TEXTO_SEC))),
+                acoes,
+            ])
+        self._tabela.adicionar_linhas(novas)
 
         total_encontrado = len(self._lista_filtrada_atual)
         vencidos = sum(1 for _, s in self._lista_filtrada_atual if s == "Vencido")
         self._lbl_rodape.configure(
-            text=f"{total_encontrado} lote(s) exibidos" + (f". {vencidos} vencidos" if vencidos else "")
-        )
+            text=f"{self._tabela.total_linhas} de {total_encontrado} lote(s)"
+                 + (f" · {vencidos} vencido(s)" if vencidos else ""))
 
-    def _erro_na_tela(self, detalhe:str):
-        self._tabela.limpar_linhas(a_partir_da_row=1)
-        ctk.CTkLabel(self._tabela.grade,
-                     text=f"Erro ao carregar estoque: \n {detalhe}",
-                     text_color= COR_VERM, font=ctk.CTkFont(size=12),
-                     wraplength=600, justify="left"
-                     ).grid(row=1, column=0, columnspan=len(_COLUNAS), pady=24, padx=16)
-    
+    def _erro_na_tela(self, detalhe: str):
+        self._tabela.mostrar_mensagem(f"Erro ao carregar estoque:\n{detalhe}")
+
+    # ── Navegação (voltar de Entrada / Retirada) ──────────────────────────────
+
+    def capturar_estado(self) -> dict:
+        return {"busca": self._entry_busca.get(), "centro": self._opt_centro.get(),
+                "situacao": self._opt_situacao.get(), "paginas": self._pagina_atual,
+                "rolagem": self._tabela.posicao_rolagem()}
+
+    def restaurar_estado(self, estado: dict):
+        """Reaplica filtros, páginas carregadas e posição da rolagem."""
+        self._entry_busca.delete(0, "end")
+        self._entry_busca.insert(0, estado["busca"])
+        for opcao, chave in ((self._opt_centro, "centro"), (self._opt_situacao, "situacao")):
+            if estado[chave] in opcao.cget("values"):
+                opcao.set(estado[chave])
+        self._filtrar()
+        while (self._pagina_atual < estado["paginas"]
+               and self._pagina_atual * self._itens_por_pagina < len(self._lista_filtrada_atual)):
+            self._renderizar_proxima_pagina()
+        self._tabela.rolar_para(estado["rolagem"])
+
     def limpar_memoria(self):
         """Método chamado pelo app.py ao sair da tela para esvaziar a RAM."""
         if hasattr(self, '_linhas') and self._linhas is not None:

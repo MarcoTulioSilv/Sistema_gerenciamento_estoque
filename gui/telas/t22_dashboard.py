@@ -14,8 +14,8 @@ from Modulo_02_estoque import EstoqueService
 logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    COR_AZUL, COR_AZUL_M, COR_CINZA_E, COR_CINZA_B, COR_BRANCO,
-    COR_VERDE, COR_AMBER, COR_VERM,
+    COR_VERDE_E, COR_AMBER_T, ALTURA_TOPBAR, COR_AZUL, COR_BRANCO, COR_CINZA_B, COR_CINZA_E,
+    COR_TEXTO, COR_TEXTO_AUX, COR_VERM, FONTE_AUX, FONTE_ROTULO, FONTE_TITULO, fonte,
 )
 
 
@@ -94,26 +94,26 @@ class TelaDashboard(ctk.CTkFrame):
 
     def _construir(self):
         # toolbar
-        toolbar= ctk.CTkFrame(self, fg_color=COR_BRANCO, height=40, corner_radius=0)
+        toolbar= ctk.CTkFrame(self, fg_color=COR_BRANCO, height=ALTURA_TOPBAR, corner_radius=0)
         toolbar.pack(fill="x")
         toolbar.pack_propagate(False)
 
         ctk.CTkLabel(toolbar, text="Dashboard de monitoramento",
-                     font=ctk.CTkFont(size=13,weight="bold"),
+                     font=fonte(FONTE_TITULO, negrito=True),
                      text_color= COR_AZUL).pack(side="left", padx=16)
         
         self._lbl_conexao= ctk.CTkLabel(
             toolbar, text="● Conectado",
-            text_color=COR_VERDE, font=ctk.CTkFont(size=11))
+            text_color=COR_VERDE_E, font=fonte(FONTE_AUX))
         self._lbl_conexao.pack(side="left", padx=16)
 
         self._lbl_ts=ctk.CTkLabel(toolbar,
-                                  text="", text_color="#888780",
-                                  font=ctk.CTkFont(size=11))
+                                  text="", text_color=COR_TEXTO_AUX,
+                                  font=fonte(FONTE_AUX))
         self._lbl_ts.pack(side="right", padx=8)
 
         ctk.CTkLabel(toolbar, text="Somente leitura",
-                     text_color="#AAAAAA", font=ctk.CTkFont(size=10)
+                     text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX)
                      ).pack(side="right", padx=4)
         
         #Grid de cards- 3 columas
@@ -127,10 +127,10 @@ class TelaDashboard(ctk.CTkFrame):
         specs = [
             ("vencidos",  "⚠ Lotes vencidos",         COR_VERM,  0, 0),
             ("vence_7d",  "Vencimento em 2 dias",      COR_VERM,  0, 1),
-            ("vence_15d",  "Vencimento em 7 dias",      COR_AMBER, 0, 2),
-            ("vence_30d", "Vencimento em 15 dias",     COR_VERDE, 1, 1),
-            ("normais",   "Situação normal",           COR_VERDE, 1, 2),
-            ("baixo",     "Estoque abaixo do mínimo",  COR_AMBER, 1, 0)]
+            ("vence_15d",  "Vencimento em 7 dias",      COR_AMBER_T, 0, 2),
+            ("vence_30d", "Vencimento em 15 dias",     COR_VERDE_E, 1, 1),
+            ("normais",   "Situação normal",           COR_VERDE_E, 1, 2),
+            ("baixo",     "Estoque abaixo do mínimo",  COR_AMBER_T, 1, 0)]
         
         for chave, titulo, cor, row, col in specs:
             card= _CardDash(self._grid, titulo, cor_titulo=cor)
@@ -147,7 +147,7 @@ class TelaDashboard(ctk.CTkFrame):
         if dados["erro"]:
             self._lbl_conexao.configure(text="● Desconectado",text_color=COR_VERM)
         else:
-            self._lbl_conexao.configure(text="● Conectado", text_color=COR_VERDE)
+            self._lbl_conexao.configure(text="● Conectado", text_color=COR_VERDE_E)
         
         self._lbl_ts.configure(text=f"Atualizado:{dados['ts']}")
 
@@ -186,7 +186,7 @@ class _CardDash(ctk.CTkFrame):
         self._cor_titulo=cor_titulo
 
         self._lbl_titulo= ctk.CTkLabel(
-            self, text=titulo, font=ctk.CTkFont(size=12,weight="bold"),
+            self, text=titulo, font=fonte(FONTE_ROTULO, negrito=True),
             text_color=cor_titulo, anchor="w")
         self._lbl_titulo.pack(fill="x", padx=12, pady=(10,0))
 
@@ -208,14 +208,14 @@ class _CardDash(ctk.CTkFrame):
 
         if not itens:
             ctk.CTkLabel(self._scroll, text="Nenhuma ocorrência.",
-                         text_color="#AAAAAA",
-                         font=ctk.CTkFont(size=11)).pack(anchor="w", pady=4)
+                         text_color=COR_TEXTO_AUX,
+                         font=fonte(FONTE_AUX)).pack(anchor="w", pady=4)
             return
         
         for item in itens:
             ctk.CTkLabel(self._scroll, text=f"• {item}",
-                         text_color="#3d3d3a",
-                         font=ctk.CTkFont(size=11),
+                         text_color=COR_TEXTO,
+                         font=fonte(FONTE_AUX),
                          anchor="w", justify="left",
                          wraplength=280).pack(fill="x", pady=2)
 
@@ -225,6 +225,6 @@ class _CardDash(ctk.CTkFrame):
             w.destroy()
         for linha in linhas:
              ctk.CTkLabel(self._scroll, text=linha,
-                          text_color="#3d3d3a",
-                          font=ctk.CTkFont(size=11),
+                          text_color=COR_TEXTO,
+                          font=fonte(FONTE_AUX),
                           anchor="w").pack(fill="x", pady=2)

@@ -16,14 +16,19 @@ from Modulo_02_estoque import EstoqueService, ProdutoRepo
  
 logger = logging.getLogger(__name__)
  
+from gui.componentes.form_widgets import botao_voltar_se_houver
 from gui.componentes.tema import (
-    COR_AZUL, COR_AZUL_M, COR_CINZA_E, COR_CINZA_B, COR_BRANCO,
+    ALTURA_TOPBAR, COR_AZUL, COR_BRANCO, COR_CINZA_E, COR_TEXTO, COR_TEXTO_AUX, FONTE_AUX,
+    FONTE_ROTULO, FONTE_TITULO, fonte,
 )
  
  
  
 class TelaNovoProduto(ctk.CTkFrame):
     """Cadastro e edição de produto — fornecedor como texto livre com autocomplete."""
+
+    # Esc/Voltar pergunta antes de descartar dados digitados (ver SCEApp.voltar).
+    PROTEGER_FORMULARIO = True
  
     def __init__(self, master, usuario, on_navigate, produto_id: int = None):
         super().__init__(master, fg_color=COR_CINZA_E, corner_radius=0)
@@ -39,14 +44,15 @@ class TelaNovoProduto(ctk.CTkFrame):
     def _construir(self):
         titulo = "Editar produto" if self._produto_id else "Novo produto"
  
-        self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=44, corner_radius=0)
+        self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=ALTURA_TOPBAR, corner_radius=0)
         self._topbar.pack(fill="x")
         self._topbar.pack_propagate(False)
-        ctk.CTkLabel(self._topbar, text=titulo, font=ctk.CTkFont(size=13, weight="bold"),
+        botao_voltar_se_houver(self._topbar, self._on_navigate)
+        ctk.CTkLabel(self._topbar, text=titulo, font=fonte(FONTE_TITULO, negrito=True),
                      text_color=COR_AZUL).pack(side="left", padx=16)
         ctk.CTkLabel(self._topbar, text="Início › Produtos › " + titulo,
-                     font=ctk.CTkFont(size=11),
-                     text_color="#888780").pack(side="left", padx=4)
+                     font=fonte(FONTE_AUX),
+                     text_color=COR_TEXTO_AUX).pack(side="left", padx=4)
  
         self._banner = FeedbackBanner(self)
         self._banner.pack(fill="x", padx=16)
@@ -95,17 +101,17 @@ class TelaNovoProduto(ctk.CTkFrame):
         self._ativo_var = ctk.BooleanVar(value=True)
         ctk.CTkCheckBox(sec2, text="Produto ativo",
                         variable=self._ativo_var,
-                        text_color="#3d3d3a").pack(anchor="w", padx=14, pady=(0, 12))
+                        text_color=COR_TEXTO).pack(anchor="w", padx=14, pady=(0, 12))
         
         self._controla_val= ctk.BooleanVar(value=True)
         ctk.CTkCheckBox(sec2,  text="Possui lote e validade", 
-                        font= ctk.CTkFont(size=11, weight="bold"), text_color="#3d3d3a",
+                        font= fonte(FONTE_ROTULO, negrito=True), text_color=COR_TEXTO,
                         variable=self._controla_val).pack(anchor="w", padx=14 , pady=(0,12))
         
  
         btns = BotoesFormulario(scroll, texto_salvar="Salvar produto",
                                 on_salvar=self._salvar,
-                                on_cancelar=lambda: self._on_navigate("produtos"))
+                                on_cancelar=lambda: self._on_navigate("voltar", "produtos"))
         btns.pack(anchor="e", pady=8)
  
     # ── Dados ─────────────────────────────────────────────────────────────────
@@ -190,7 +196,7 @@ class TelaNovoProduto(ctk.CTkFrame):
                 self._banner.sucesso("Produto criado com sucesso.")
                 self._limpar()
         
-            self._on_navigate("produtos")
+            self._on_navigate("concluir", "produtos")
  
         except ValueError as exc:
             self._banner.erro(str(exc))

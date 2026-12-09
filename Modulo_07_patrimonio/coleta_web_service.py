@@ -259,10 +259,14 @@ def _layout(titulo: str, corpo: str) -> str:
 
 
 def _pagina_consulta(bem: BemPublico) -> str:
-    situacao_label = {"ativo": "Ativo", "em_apuracao": "Em apuração", "baixado": "Baixado"}.get(
-        bem.situacao, bem.situacao)
-    cor_situacao = "#A32D2D" if bem.baixado else "#27500A"
-    bg_situacao = "#FCEBEB" if bem.baixado else "#EAF3DE"
+    situacao_label = {"ativo": "Ativo", "em_apuracao": "Em apuração", "baixado": "Baixado",
+                      "em_manutencao": "Manutenção (fora da clínica)"}.get(bem.situacao, bem.situacao)
+    if bem.baixado:
+        cor_situacao, bg_situacao = "#A32D2D", "#FCEBEB"
+    elif bem.situacao == "em_manutencao":
+        cor_situacao, bg_situacao = "#854F0B", "#FAEEDA"     # COR_AMBER_T / COR_AMBER_BG
+    else:
+        cor_situacao, bg_situacao = "#27500A", "#EAF3DE"
     ultima_manut = bem.ultima_manutencao.strftime("%d/%m/%Y") if bem.ultima_manutencao else "Sem manutenção registrada"
 
     corpo = f"""

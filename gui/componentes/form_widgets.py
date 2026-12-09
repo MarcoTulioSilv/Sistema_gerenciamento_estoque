@@ -8,7 +8,9 @@ import tkinter as tk
 from Modulo_02_estoque import EstoqueService
 import logging
 from gui.componentes.tema import (
-    COR_AZUL, COR_AZUL_M, COR_CINZA_B, COR_CINZA_E, COR_ERRO, COR_BRANCO, COR_VERDE,
+    COR_AZUL, COR_AZUL_M, COR_CINZA_B, COR_CINZA_E, COR_ERRO, COR_BRANCO, COR_TEXTO,
+    COR_TEXTO_SEC, COR_VERDE_BG, COR_VERDE_T, COR_VERM_BG, COR_VERM, COR_AMBER_BG, COR_AMBER_T,
+    COR_VERM_BORDA, FONTE_SECAO, FONTE_CORPO, FONTE_ROTULO, FONTE_AUX, fonte,
 )
 
 logger= logging.getLogger(__name__)
@@ -28,8 +30,8 @@ class Campo(ctk.CTkFrame):
 
         #Label
         txt=f"{label}*" if obrigatorio else label 
-        ctk.CTkLabel(self, text= txt, text_color="#5F5E5A",
-                     font= ctk.CTkFont(size=11, weight="bold"),
+        ctk.CTkLabel(self, text= txt, text_color=COR_TEXTO_SEC,
+                     font= fonte(FONTE_ROTULO, negrito=True),
                      anchor="w").pack(fill="x",pady=(0,3))
         
         #Wiget de entrada
@@ -43,7 +45,7 @@ class Campo(ctk.CTkFrame):
                 self, values= opcoes or [],
                 width= largura, height= 34, corner_radius=6,
                 fg_color=COR_CINZA_E, button_color= COR_AZUL_M,
-                text_color="#3d3d3a",
+                text_color=COR_TEXTO,
             )
         elif tipo == "number":
             self._widget= ctk.CTkEntry(
@@ -55,7 +57,7 @@ class Campo(ctk.CTkFrame):
         #Mensagem de erro( oculta por padrão)
         self._lbl_erro= ctk.CTkLabel(
             self, text="", text_color=COR_ERRO,
-            font=ctk.CTkFont(size=10), anchor="w",
+            font=fonte(FONTE_AUX), anchor="w",
         )
         self._lbl_erro.pack(fill="x")
     
@@ -74,7 +76,7 @@ class Campo(ctk.CTkFrame):
     
     def erro(self, mensagem: str=""):
         self._lbl_erro.configure(text=mensagem)
-        cor="#F09595" if mensagem else COR_CINZA_B
+        cor=COR_VERM_BORDA if mensagem else COR_CINZA_B
         try:
             self._widget.configure(border_color=cor)
         except Exception:
@@ -111,8 +113,8 @@ class CampoBarras(ctk.CTkFrame):
         self._obrigatorio= obrigatorio
         self._on_leitura= on_leitura
 
-        ctk.CTkLabel(self, text=f"{label}*", text_color="#5F5E5A",
-                     font=ctk.CTkFont(size=11, weight="bold"),
+        ctk.CTkLabel(self, text=f"{label}*", text_color=COR_TEXTO_SEC,
+                     font=fonte(FONTE_ROTULO, negrito=True),
                      anchor="w").pack(fill="x", pady=(0,3))
         
         row= ctk.CTkFrame(self, fg_color="transparent")
@@ -128,12 +130,12 @@ class CampoBarras(ctk.CTkFrame):
 
         ctk.CTkLabel(row, text="HIB USB", fg_color=COR_AZUL_M,
                      text_color="white", corner_radius=5, 
-                     font=ctk.CTkFont(size=10, weight="bold"),
+                     font=fonte(FONTE_ROTULO, negrito=True),
                      padx=8, pady=4).pack(side="left", padx=(6,0))
         
         self._lbl_erro= ctk.CTkLabel(
             self, text="", text_color=COR_ERRO,
-            font=ctk.CTkFont(size=10), anchor="w",
+            font=fonte(FONTE_AUX), anchor="w",
         )
         self._lbl_erro.pack(fill="x")
 
@@ -179,8 +181,8 @@ class CampoNome(ctk.CTkFrame):
         self._todas_sugestoes = []
         self._sugestoes_atuais=[]
 
-        ctk.CTkLabel(self, text=f"{label}*", text_color="#5F5E5A",
-                     font=ctk.CTkFont(size=11, weight="bold"),
+        ctk.CTkLabel(self, text=f"{label}*", text_color=COR_TEXTO_SEC,
+                     font=fonte(FONTE_ROTULO, negrito=True),
                      anchor="w").pack(fill="x", pady=(0,3))
         
         self._row = ctk.CTkFrame(self, fg_color="transparent")
@@ -189,7 +191,7 @@ class CampoNome(ctk.CTkFrame):
         self._entry = ctk.CTkEntry(
             self._row, placeholder_text="Digite para buscar...",
             height=34, corner_radius=6,
-            fg_color=COR_CINZA_E, text_color="#3d3d3a"
+            fg_color=COR_CINZA_E, text_color=COR_TEXTO
         )
         self._entry.pack(side="left", fill="x", expand=True)
 
@@ -197,12 +199,12 @@ class CampoNome(ctk.CTkFrame):
             self, bg=COR_CINZA_E, fg="#3d3d3a",
             selectbackground=COR_AZUL_M, selectforeground="white",
             relief="flat", borderwidth=1, highlightthickness=1, highlightcolor=COR_CINZA_B,
-            font=ctk.CTkFont(size= 11, weight="bold")
+            font=fonte(FONTE_ROTULO, negrito=True)
         )
 
         self._lbl_erro = ctk.CTkLabel(
             self, text="", text_color=COR_ERRO,
-            font=ctk.CTkFont(size=10), anchor="w",
+            font=fonte(FONTE_AUX), anchor="w",
         )
         self._lbl_erro.pack(fill="x")
 
@@ -364,8 +366,8 @@ class CampoFornecedor(ctk.CTkFrame):
         self._on_leitura = on_leitura
         self._todas_sugestoes = []
 
-        ctk.CTkLabel(self, text=f"{label}*", text_color="#5F5E5A",
-                     font=ctk.CTkFont(size=11, weight="bold"),
+        ctk.CTkLabel(self, text=f"{label}*", text_color=COR_TEXTO_SEC,
+                     font=fonte(FONTE_ROTULO, negrito=True),
                      anchor="w").pack(fill="x", pady=(0,3))
         
         self._row = ctk.CTkFrame(self, fg_color="transparent")
@@ -374,7 +376,7 @@ class CampoFornecedor(ctk.CTkFrame):
         self._entry = ctk.CTkEntry(
             self._row, placeholder_text="Digite para buscar ou cadastrar um fornecedor",
             height=34, corner_radius=6,
-            fg_color=COR_CINZA_E, text_color="#3d3d3a"
+            fg_color=COR_CINZA_E, text_color=COR_TEXTO
         )
         self._entry.pack(side="left", fill="x", expand=True)
 
@@ -382,12 +384,12 @@ class CampoFornecedor(ctk.CTkFrame):
             self, bg=COR_CINZA_E, fg="#3d3d3a",
             selectbackground=COR_AZUL_M, selectforeground="white",
             relief="flat", borderwidth=1, highlightthickness=1, highlightcolor=COR_CINZA_B,
-            font=ctk.CTkFont(size= 11, weight="bold")
+            font=fonte(FONTE_ROTULO, negrito=True)
         )
 
         self._lbl_erro = ctk.CTkLabel(
             self, text="", text_color=COR_ERRO,
-            font=ctk.CTkFont(size=10), anchor="w",
+            font=fonte(FONTE_AUX), anchor="w",
         )
         self._lbl_erro.pack(fill="x")
 
@@ -488,7 +490,7 @@ class BotoesFormulario(ctk.CTkFrame):
 
         ctk.CTkButton(
             self, text="Cancelar", width=110, height=34,
-            fg_color=COR_BRANCO, text_color="#3d3d3a",
+            fg_color=COR_BRANCO, text_color=COR_TEXTO,
             border_width=1, border_color=COR_CINZA_B,
             hover_color=COR_CINZA_E,
             command= on_cancelar,
@@ -501,15 +503,73 @@ class BotoesFormulario(ctk.CTkFrame):
         ).pack(side="left")
 
 
+def valores_formulario(tela) -> dict[str, str]:
+    """
+    Valores atuais dos campos de texto de uma tela (atributos Campo,
+    CampoBarras, CampoNome, CampoFornecedor, CTkEntry e CTkTextbox). O app
+    tira um retrato ao abrir telas com PROTEGER_FORMULARIO = True e compara
+    antes de voltar (ver SCEApp.voltar).
+    """
+    valores = {}
+    for nome, w in vars(tela).items():
+        try:
+            if isinstance(w, (Campo, CampoBarras, CampoNome, CampoFornecedor)):
+                valores[nome] = (w.get() or "").strip()
+            elif isinstance(w, ctk.CTkTextbox):
+                valores[nome] = w.get("1.0", "end").strip()
+            elif isinstance(w, ctk.CTkEntry):
+                valores[nome] = (w.get() or "").strip()
+        except Exception:
+            continue    # widget já destruído ou sem valor legível
+    return valores
+
+
+def formulario_alterado(inicial: dict[str, str], atual: dict[str, str]) -> bool:
+    """
+    True se algum campo tem conteúdo diferente do retrato inicial. Campo
+    esvaziado não conta: apagar um valor pré-preenchido (ou o formulário ter
+    sido limpo depois de salvar) não é dado a perder.
+    """
+    return any(valor and valor != inicial.get(nome, "") for nome, valor in atual.items())
+
+
+def botao_voltar_se_houver(barra, on_navigate, cor=COR_AZUL, hover=COR_CINZA_E):
+    """
+    Põe "‹ Voltar" à esquerda da barra superior quando a tela foi aberta a
+    partir de outra (ou tem tela-mãe) — telas que também são abertas pelo
+    menu lateral não mostram um Voltar sem destino. Chamar ANTES de empacotar
+    o título. Devolve o botão ou None.
+    """
+    app = barra.winfo_toplevel()
+    if not getattr(app, "pode_voltar", lambda: False)():
+        return None
+    botao = botao_voltar(barra, lambda: on_navigate("voltar"), cor=cor, hover=hover)
+    botao.pack(side="left", padx=(16, 0))
+    return botao
+
+
+def botao_voltar(master, comando, cor=COR_AZUL, hover=COR_CINZA_E) -> ctk.CTkButton:
+    """
+    Botão "‹ Voltar" da barra superior das telas de detalhe. `comando`
+    normalmente é `lambda: on_navigate("voltar")` (o app restaura a tela
+    anterior); Esc e Ctrl+← fazem o mesmo (ver SCEApp._atalho_voltar).
+    """
+    return ctk.CTkButton(
+        master, text="‹ Voltar", width=0, height=34, corner_radius=6,
+        fg_color="transparent", hover_color=hover, text_color=cor,
+        border_width=1, border_color=cor, font=fonte(FONTE_CORPO, negrito=True),
+        command=comando)
+
+
 class SecaoFormulario(ctk.CTkFrame):
     """Card com título e linha divisória- agrupa campos relecionados."""
 
-    def __init__(self, master, titulo: str, **kwargs):
+    def __init__(self, master, titulo: str, cor_titulo: str = COR_AZUL, **kwargs):
         super().__init__(master,fg_color=COR_BRANCO, corner_radius=8,
                          border_width=1, border_color=COR_CINZA_B, **kwargs)
         ctk.CTkLabel(self, text= titulo,
-                     font=ctk.CTkFont(size=12, weight="bold"),
-                     text_color=COR_AZUL).pack(anchor="w", padx=14, pady=(12,0))
+                     font=fonte(FONTE_SECAO, negrito=True),
+                     text_color=cor_titulo).pack(anchor="w", padx=14, pady=(12,0))
         ctk.CTkFrame(self, fg_color=COR_CINZA_B, height=1).pack(
             fill="x", padx=14, pady=(6,10))
 
@@ -519,22 +579,22 @@ class FeedbackBanner(ctk.CTkFrame):
 
     def __init__(self, master, **kwargs):
         super().__init__(master, fg_color="transparent", height=0, width=0, **kwargs)
-        self._lbl= ctk.CTkLabel(self, text="",font=ctk.CTkFont(size=12),
+        self._lbl= ctk.CTkLabel(self, text="",font=fonte(FONTE_CORPO),
                                 corner_radius=6, padx=12, pady=6 )
         self._timer=None
     
     def sucesso(self, msg: str, duração_ms: int=5000):
-        self._lbl.configure(text=msg, fg_color="#EAF3DE", text_color="#27500A")
+        self._lbl.configure(text=msg, fg_color=COR_VERDE_BG, text_color=COR_VERDE_T)
         self._lbl.pack(fill="x", pady=(8,8))
         self._agendar_ocultar(duração_ms)
 
     def erro(self, msg: str, duração_ms: int=5000):
-        self._lbl.configure(text=msg, fg_color="#FCEBEB", text_color="#A32D2D")
+        self._lbl.configure(text=msg, fg_color=COR_VERM_BG, text_color=COR_VERM)
         self._lbl.pack(fill="x", pady=(8,8))
         self._agendar_ocultar(duração_ms)
     
     def aviso(self, msg: str, duração_ms: int=5000):
-        self._lbl.configure(text=msg, fg_color="#FAEEDA", text_color="#854F0B")
+        self._lbl.configure(text=msg, fg_color=COR_AMBER_BG, text_color=COR_AMBER_T)
         self._lbl.pack(fill="x", pady=(8,8))
         self._agendar_ocultar(duração_ms)
 

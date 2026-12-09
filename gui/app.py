@@ -12,12 +12,24 @@ from datetime import datetime
 from trio import Path
 
 from gui.componentes.tema import (
-    COR_AZUL, COR_AZUL_M, COR_SIDEBAR, COR_SIDEBAR_H, COR_SIDEBAR_A,
-    COR_PETROLEO, COR_PETROLEO_M, COR_SIDEBAR_PATRIM, COR_SIDEBAR_PATRIM_H, COR_SIDEBAR_PATRIM_A,
-    COR_CINZA_E, COR_TEXTO, COR_VERMELHO,
+    COR_AZUL, COR_AZUL_M, COR_SIDEBAR, COR_SIDEBAR_H, COR_SIDEBAR_A, COR_PETROLEO,
+    COR_PETROLEO_M, COR_SIDEBAR_PATRIM, COR_SIDEBAR_PATRIM_H, COR_SIDEBAR_PATRIM_A,
+    COR_CINZA_E, COR_SIDEBAR_GRUPO, COR_SIDEBAR_PATRIM_GRUPO, COR_SIDEBAR_TEXTO_SEC,
+    FONTE_SECAO, FONTE_CORPO, FONTE_ROTULO, ALTURA_CONTROLE, fonte, escala_por_resolucao,
+    aplicar_tema_ctk,
 )
 
 logger = logging.getLogger(__name__)
+
+# Tela-mãe das telas de detalhe: destino do Voltar quando elas foram abertas
+# direto pela sidebar (sem histórico).
+_TELA_MAE = {
+    "novo_bem": "bens_patrimoniais",
+    "editar_bem": "bens_patrimoniais",
+    "movimentar_bem": "bens_patrimoniais",
+    "novo_produto": "produtos",
+    "editar_produto": "produtos",
+}
 
 
 from Modulo_04_notificacoes.scheduler import NotificacaoScheduler
@@ -26,6 +38,7 @@ from tkinter import messagebox
 from Modulo_01_autenticacao import SessionManager
 from Modulo_05_admin import ConfigService
 from gui.componentes.troca_modo import TrocaModoOverlay
+from gui.componentes.form_widgets import valores_formulario, formulario_alterado
 from gui.telas.t02_inicio import TelaInicio
 from gui.telas.t03_produtos import TelaProdutos
 from gui.telas.t21_troca_senha import TelaTrocaSenha
@@ -53,8 +66,7 @@ from gui.telas.t27_relatorios        import TelaRelatoriosPatrimonio
 from gui.telas.t30_log_patrimonio    import TelaLogPatrimonio
 
 # tema global
-ctk.set_appearance_mode("light")
-ctk.set_default_color_theme("blue")
+aplicar_tema_ctk()
 
 _original_set_scaling = DropdownMenu._set_scaling
 
@@ -65,6 +77,34 @@ def _safe_set_scaling(self, *args, **kwargs):
         pass # Se o widget for um "fantasma", simplesmente ignora e segue o jogo
 
 DropdownMenu._set_scaling = _safe_set_scaling
+
+
+def _caminho_icone() -> str:
+    """assets/Logo_Uro_sem_Nome.ico — no executável (PyInstaller) fica em sys._MEIPASS."""
+    raiz = getattr(sys, "_MEIPASS", None) if getattr(sys, "frozen", False) else None
+    raiz = raiz or os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    return os.path.join(raiz, "assets", "Logo_Uro_sem_Nome.ico")
+
+
+_CAMINHO_ICONE = _caminho_icone()
+
+
+def _trocar_icone_ctk(metodo):
+    """
+    O CustomTkinter põe o próprio ícone azul em toda CTkToplevel (200 ms depois
+    de criá-la, sem checar nada) — popups do SCE apareciam com ícone de outro
+    programa. Troca esse caminho pelo ícone do SCE.
+    """
+    def _iconbitmap(self, bitmap=None, default=None):
+        if bitmap and os.path.basename(str(bitmap)) == "CustomTkinter_icon_Windows.ico" \
+                and os.path.exists(_CAMINHO_ICONE):
+            bitmap = _CAMINHO_ICONE
+        return metodo(self, bitmap, default)
+    return _iconbitmap
+
+
+ctk.CTkToplevel.iconbitmap = _trocar_icone_ctk(ctk.CTkToplevel.iconbitmap)
+ctk.CTkToplevel.wm_iconbitmap = _trocar_icone_ctk(ctk.CTkToplevel.wm_iconbitmap)
 
 _original_button_clicked = CTkButton._clicked
 
@@ -113,53 +153,55 @@ class SCEApp(ctk.CTk):
             except Exception as e:
                 logger.error("Erro ao definir App ID no Windows: %s", e)
 
+        # Escala = fator automático pela resolução do monitor (tema.escala_por_resolucao)
+        # × zoom escolhido pelo usuário em A+/A-. Aplicada no primeiro ciclo,
+        # quando o Tk já sabe em qual monitor a janela está.
+        self._escala_base = 1.0
+        self._zoom_usuario = 1.0
         self.escala_atual = 1.0
+        self.after(0, self._aplicar_escala_automatica)
 
         self.title("Sistema de Controle de Estoque - Centro de Uro-Nefrologia")
         self.geometry("1100x600")
         self.minsize(900, 600)
 
         if sys.platform.startswith("win"):
+            # Maximiza na abertura. _definir_escala também maximiza de novo
+            # depois de aplicar a escala automática, que roda neste mesmo ciclo.
+            self._abrir_maximizada = True
             self.after(0, lambda: self.state("zoomed"))
         self.configure(fg_color=COR_CINZA_E)
 
-        def aplicar_icone():
-            # 1. Mapeamento blindado da pasta raiz
-            if getattr(sys, 'frozen', False):
-                caminho_raiz = sys._MEIPASS
-            else:
-                caminho_raiz = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-                
-            caminho_ico = os.path.join(caminho_raiz, "assets", "Logo_Uro_sem_Nome.ico")
-            caminho_png = os.path.join(caminho_raiz, "assets", "logo_Centro_Uro_Nefrologia_sem_fundo_sem_letras.png")
-            
+        # Ícone do SCE já na criação da janela. Só o .ico (todos os tamanhos):
+        # antes um iconphoto com o PNG do logotipo (traço preto sobre
+        # transparente) sobrescrevia o .ico e o ícone sumia na barra de tarefas.
+        # `default=` vale também para as janelas criadas depois.
+        if os.path.exists(_CAMINHO_ICONE):
             try:
-                # Tentativa 1: Método nativo do Windows (.ico)
-                if os.path.exists(caminho_ico):
-                    self.iconbitmap(caminho_ico)
-                    self.wm_iconbitmap(caminho_ico)
-                
-                # Tentativa 2: O Fallback invencível do Tkinter (.png)
-                # O CustomTkinter respeita muito mais imagens injetadas via iconphoto
-                if os.path.exists(caminho_png):
-                    img = tk.PhotoImage(file=caminho_png)
-                    self.iconphoto(False, img)
-            except Exception as e:
-                logger.error("Erro ao forçar o ícone: %s", e)
-
-        # Atrasa a aplicação do ícone para 200ms DEPOIS que o CustomTkinter maximizar a tela
-        self.after(200, aplicar_icone)
+                self.iconbitmap(_CAMINHO_ICONE, default=_CAMINHO_ICONE)
+            except tk.TclError as e:
+                logger.error("Erro ao aplicar o ícone: %s", e)
         # ------------------------------------
         # Estado dee sessão
         self.usuario_logado = None #objeto do usuário logado
 
         # Estado do subsistema ativo (Estoque/Patrimônio) — ver _alternar_modo.
         self._modo = "estoque"
-        self._memoria_tela = {"estoque": "inicio", "patrimonio": "bens_patrimoniais"}
+        # Última tela de cada subsistema, com o extra (ex.: bem_id) — sem o
+        # extra, voltar ao Patrimônio estando na T-25 reabria a tela sem bem.
+        self._memoria_tela = {"estoque": ("inicio", None), "patrimonio": ("bens_patrimoniais", None)}
         self._ultimo_destino = "inicio"
+        self._ultimo_extra = None
+        self._tela_atual = None
+        # Histórico do "voltar", um por subsistema: (destino, extra, estado da
+        # tela) — ver _on_navigate_com_extra.
+        self._historicos = {"estoque": [], "patrimonio": []}
+        self._valores_iniciais = None   # retrato do formulário aberto (PROTEGER_FORMULARIO)
 
         self.bind_all("<Button-1>", self._remover_foco_global)
         self.bind_all("<Control-m>", lambda e: self._alternar_modo())
+        self.bind_all("<Escape>", self._atalho_voltar)
+        self.bind_all("<Control-Left>", self._atalho_voltar)
 
         self.iniciar_scheduler()
         self.session_timer = None
@@ -227,7 +269,8 @@ class SCEApp(ctk.CTk):
         self._reconstruir_chrome()
 
         #exibe tela inicial por padrão
-        self._navegar(self._memoria_tela[self._modo])
+        self._historicos = {"estoque": [], "patrimonio": []}
+        self._navegar(self._memoria_tela[self._modo][0])
 
     def _reconstruir_chrome(self):
         """Reconstrói titlebar + sidebar para o modo (Estoque/Patrimônio) atual."""
@@ -262,13 +305,14 @@ class SCEApp(ctk.CTk):
         if indo_patrimonio and not self.usuario_logado.pode_acessar_patrimonio:
             return
 
-        self._memoria_tela[self._modo] = self._ultimo_destino
+        self._memoria_tela[self._modo] = (self._ultimo_destino, self._ultimo_extra)
         novo_modo = "patrimonio" if indo_patrimonio else "estoque"
 
         def trocar():
             self._modo = novo_modo
             self._reconstruir_chrome()
-            self._navegar(self._memoria_tela[self._modo])
+            # Reabre a última tela do subsistema mantendo o histórico dele.
+            self._abrir(*self._memoria_tela[self._modo])
 
         try:
             animacao_ligada = ConfigService.get("ui_animacao_transicao") != "0"
@@ -282,15 +326,37 @@ class SCEApp(ctk.CTk):
             trocar()
 
     def _navegar(self, destino: str):
-        """troca o conteudo da area principal pela tela indicada """
+        """Navegação pela sidebar: tela-raiz, começa um histórico novo."""
+        self._historico.clear()
+        self._abrir(destino)
+
+    @property
+    def _historico(self) -> list:
+        return self._historicos[self._modo]
+
+    def _abrir(self, destino: str, extra=None, estado=None):
+        """Troca o conteúdo da área principal; `estado` vem do histórico (voltar)."""
         self.resetar_timer_sessao()
         self._ultimo_destino = destino
+        self._ultimo_extra = extra
         self._limpar_area_conteudo()
 
-        tela = self._resolver_tela(destino)
+        tela = self._resolver_tela(destino, extra=extra)
+        self._tela_atual = tela
+        self._valores_iniciais = None
         if tela:
             tela.pack(fill="both", expand=True)
-    
+            if estado is not None and hasattr(tela, "restaurar_estado"):
+                try:
+                    tela.restaurar_estado(estado)
+                except Exception as e:
+                    logger.error("Falha ao restaurar estado da tela '%s': %s", destino, e)
+            if getattr(tela, "PROTEGER_FORMULARIO", False):
+                self._valores_iniciais = valores_formulario(tela)
+
+    def pode_voltar(self) -> bool:
+        """Há para onde voltar? (botao_voltar_se_houver consulta ao montar a tela)."""
+        return bool(self._historico) or self._ultimo_destino in _TELA_MAE    
     def _resolver_tela(self, destino: str, extra=None):
         """mapeia o indicador de destino para a classe de tela correspondente"""
         nav= self._on_navigate_com_extra
@@ -387,27 +453,140 @@ class SCEApp(ctk.CTk):
             return TelaLogPatrimonio(self._area_conteudo, usuario=self.usuario_logado, on_navigate=nav)
 
     def _on_navigate_com_extra(self, destino: str, extra=None):
-        """Versão do _navegar que aceita parâmetro extra(ex: produto_id)"""
-        self.resetar_timer_sessao()
-        self._ultimo_destino = destino
-        self._limpar_area_conteudo()
-        tela= self._resolver_tela(destino, extra= extra)
-        if tela:
-            tela.pack(fill="both", expand= True)
+        """
+        Navegação pedida por uma tela (ex.: "Abrir" na T-23 -> T-25).
+
+        No Patrimônio a tela de origem é empilhada com o estado que ela
+        devolve em capturar_estado() (filtros, rolagem...). Ir para uma tela
+        que já está na pilha — ex.: a T-24 salva e chama "bens_patrimoniais"
+        — volta até ela e restaura o estado, em vez de abrir uma nova.
+        `destino="voltar"` é o botão Voltar das telas.
+        """
+        # "voltar" (Cancelar, botão Voltar) pergunta se há dados não salvos;
+        # "concluir" (depois de salvar) não. Sem histórico nem tela-mãe, vão
+        # para `extra`, o destino fixo que a tela usava antes do histórico.
+        if destino in ("voltar", "concluir"):
+            if self.pode_voltar():
+                self.voltar(perguntar=destino == "voltar")
+            elif extra:
+                self._navegar(extra)
+            return
+        if extra is None:
+            for i in range(len(self._historico) - 1, -1, -1):
+                if self._historico[i][0] == destino:
+                    _, extra_salvo, estado = self._historico[i]
+                    del self._historico[i:]
+                    self._abrir(destino, extra_salvo, estado)
+                    return
+        if self._tela_atual is not None:
+            estado = None
+            if hasattr(self._tela_atual, "capturar_estado"):
+                try:
+                    estado = self._tela_atual.capturar_estado()
+                except Exception as e:
+                    logger.error("Falha ao capturar estado da tela '%s': %s", self._ultimo_destino, e)
+            self._historico.append((self._ultimo_destino, self._ultimo_extra, estado))
+        self._abrir(destino, extra)
+
+    def voltar(self, perguntar: bool = True):
+        """
+        Volta à tela anterior (botão Voltar, Esc, Ctrl+←). Sem histórico — tela
+        aberta pela sidebar — vai para a tela-mãe em _TELA_MAE, se houver; sem
+        nenhuma das duas, não faz nada. Antes de sair, pergunta se há dados
+        digitados e não salvos: tela.tem_alteracoes() quando a tela define,
+        senão o retrato genérico das telas com PROTEGER_FORMULARIO.
+        """
+        if not self.pode_voltar():
+            return
+        tela = self._tela_atual
+        alterada = False
+        try:
+            if not perguntar:
+                alterada = False
+            elif tela is not None and hasattr(tela, "tem_alteracoes"):
+                alterada = tela.tem_alteracoes()
+            elif self._valores_iniciais is not None:
+                alterada = formulario_alterado(self._valores_iniciais, valores_formulario(tela))
+        except Exception as e:
+            logger.error("Falha ao verificar alterações da tela '%s': %s", self._ultimo_destino, e)
+            alterada = False
+        if alterada and not messagebox.askyesno(
+                "Descartar alterações?",
+                "Há dados preenchidos que ainda não foram salvos.\n\nVoltar mesmo assim?",
+                parent=self):
+            return
+        if self._historico:
+            destino, extra, estado = self._historico.pop()
+            self._abrir(destino, extra, estado)
+        else:
+            self._abrir(_TELA_MAE[self._ultimo_destino])
+
+    def _atalho_voltar(self, event):
+        """Esc e Ctrl+← — na janela principal, com usuário logado."""
+        if not self.usuario_logado:
+            return
+        widget = event.widget
+        try:
+            # Menus abertos (combos) e janelas auxiliares tratam o próprio Esc.
+            if widget.winfo_class() == "Menu" or widget.winfo_toplevel() is not self:
+                return
+            # Em campo de texto, Ctrl+← continua pulando palavra.
+            if event.keysym == "Left" and widget.winfo_class() in ("Entry", "Text"):
+                return
+        except (tk.TclError, AttributeError):
+            return
+        tela = self._tela_atual
+        # Painel flutuante aberto (impressora, manutenção...): fecha só ele.
+        if event.keysym == "Escape" and tela is not None and hasattr(tela, "tratar_escape"):
+            if tela.tratar_escape():
+                return "break"
+        self.voltar()
+        return "break"
+
+    def _aplicar_escala_automatica(self):
+        """
+        Ajusta o tamanho de fontes e componentes à resolução do monitor.
+        winfo_screenwidth/height vêm em pixels físicos (o CTk liga o DPI
+        awareness); dividindo pelo zoom do Windows chega-se à resolução
+        lógica, que é a que importa para o layout.
+        """
+        try:
+            dpi = ctk.ScalingTracker.get_window_dpi_scaling(self)
+            largura = self.winfo_screenwidth() / dpi
+            altura = self.winfo_screenheight() / dpi
+            self._escala_base = escala_por_resolucao(int(largura), int(altura))
+            logger.info("Resolução lógica %dx%d (DPI %.2f) — escala automática %.2f",
+                        largura, altura, dpi, self._escala_base)
+        except Exception as e:
+            logger.error("Falha ao calcular escala automática: %s", e)
+            self._escala_base = 1.0
+        self._definir_escala()
+
+    def _definir_escala(self):
+        nova = round(self._escala_base * self._zoom_usuario, 2)
+        if nova == self.escala_atual:
+            return
+        try:
+            maximizada = self.state() == "zoomed" or getattr(self, "_abrir_maximizada", False)
+        except tk.TclError:
+            maximizada = False
+        self.escala_atual = nova
+        ctk.set_widget_scaling(self.escala_atual)
+        # CTk._set_scaling força a janela ao tamanho guardado e trava minsize =
+        # maxsize = esse tamanho; só o mínimo é devolvido (1 s depois). Com o
+        # máximo travado a janela não maximiza mais — nem pelo botão do
+        # Windows. Libera o máximo e, se estava maximizada, maximiza de novo.
+        tk.Tk.maxsize(self, self.winfo_screenwidth() * 4, self.winfo_screenheight() * 4)
+        if maximizada:
+            self.after(50, lambda: self.state("zoomed"))
 
     def ajustar_zoom(self, incremento):
-        """Aumenta ou diminui o tamanho de todas as fontes e componentes do sistema"""
-        nova_escala = self.escala_atual + incremento
-        
-        # Limites de segurança para a interface não explodir na tela nem ficar minúscula
-        if 0.8 <= nova_escala <= 1.4: 
-            self.escala_atual = nova_escala
-            
-            # Aplica o zoom nos textos e widgets
-            ctk.set_widget_scaling(self.escala_atual)
-            
-            # (Opcional) Se quiser que a janela inteira cresça junto
-            # ctk.set_window_scaling(self.escala_atual)
+        """A+/A-: zoom do usuário, multiplicado sobre a escala automática."""
+        novo_zoom = round(self._zoom_usuario + incremento, 2)
+        # Limites para a interface não explodir na tela nem ficar minúscula
+        if 0.8 <= novo_zoom <= 1.4:
+            self._zoom_usuario = novo_zoom
+            self._definir_escala()
 
     def destroy(self):
        self._scheduler.parar()
@@ -463,12 +642,16 @@ class TitleBar(ctk.CTkFrame):
         cor_fundo = COR_PETROLEO if modo == "patrimonio" else COR_AZUL
         texto_titulo = ("Sistema de Controle de Patrimônio - Centro de Uro-nefrologia" if modo == "patrimonio"
                         else "Sistema de Controle de Estoque - Centro de Uro-nefrologia")
-        super().__init__(master, fg_color=cor_fundo, height=36, corner_radius=0)
+        # bg_color igual ao fundo: em escala fracionária (1,25) o CTk desenha o
+        # fundo 1 px menor que o frame e a fresta mostrava o cinza da janela
+        # como uma linha clara sob a barra, atravessando a tela toda.
+        super().__init__(master, fg_color=cor_fundo, bg_color=cor_fundo, height=36, corner_radius=0)
         self.pack_propagate(False)
+        cor_hover = COR_PETROLEO_M if modo == "patrimonio" else COR_AZUL_M
 
         ctk.CTkLabel(
             self, text= texto_titulo,
-            text_color="white", font=ctk.CTkFont(size=14, weight="bold")
+            text_color="white", font=fonte(FONTE_CORPO, negrito=True)
         ).pack(side="left", padx=8)
 
         #Informações do usuário e botão de logout
@@ -481,11 +664,15 @@ class TitleBar(ctk.CTkFrame):
 
 
         # Botão Aumentar (A+)
-        ctk.CTkButton(frame_zoom, text="A+", width=30, height=28,
+        ctk.CTkButton(frame_zoom, text="A+", width=32, height=26,
+                      fg_color="transparent", hover_color=cor_hover, text_color="white",
+                      border_width=1, border_color="white", font=fonte(FONTE_ROTULO, negrito=True),
                       command=lambda: self.winfo_toplevel().ajustar_zoom(0.1)).pack(side="left", padx=2)
-                      
+
         # Botão Diminuir (A-)
-        ctk.CTkButton(frame_zoom, text="A-", width=27, height=25,
+        ctk.CTkButton(frame_zoom, text="A-", width=32, height=26,
+                      fg_color="transparent", hover_color=cor_hover, text_color="white",
+                      border_width=1, border_color="white", font=fonte(FONTE_ROTULO, negrito=True),
                       command=lambda: self.winfo_toplevel().ajustar_zoom(-0.1)).pack(side="left", padx=2)
 
 
@@ -494,7 +681,7 @@ class TitleBar(ctk.CTkFrame):
         ctk.CTkLabel(                   
             frame_direita,
             text= f"{nome_perfil} . {hora}",
-            text_color="white", font=ctk.CTkFont(size=11)
+            text_color="white", font=fonte(FONTE_ROTULO)
         ).pack(side="left")
     
 class Sidebar(ctk.CTkFrame):
@@ -543,7 +730,7 @@ class Sidebar(ctk.CTkFrame):
     def __init__(self, master, usuario, on_navigate, on_logout, modo: str = "estoque", on_trocar_modo=None):
         self._modo = modo
         cor_fundo = COR_SIDEBAR_PATRIM if modo == "patrimonio" else COR_SIDEBAR
-        super().__init__(master, fg_color=cor_fundo, width=200,corner_radius=0)
+        super().__init__(master, fg_color=cor_fundo, bg_color=cor_fundo, width=200, corner_radius=0)
         self.pack_propagate(False)
         self._on_navigate = on_navigate
         self._usuario=usuario
@@ -555,6 +742,7 @@ class Sidebar(ctk.CTkFrame):
         self._menu = self.MENU_PATRIMONIO if modo == "patrimonio" else self.MENU_ESTOQUE
         self._cor_hover = COR_SIDEBAR_PATRIM_H if modo == "patrimonio" else COR_SIDEBAR_H
         self._cor_ativo = COR_SIDEBAR_PATRIM_A if modo == "patrimonio" else COR_SIDEBAR_A
+        self._cor_grupo = COR_SIDEBAR_PATRIM_GRUPO if modo == "patrimonio" else COR_SIDEBAR_GRUPO
         self._construir()
 
     def _construir(self):
@@ -565,16 +753,16 @@ class Sidebar(ctk.CTkFrame):
         ctk.CTkLabel(                   
             frame_perfil,
             text= f"{nome_perfil}",
-            text_color="white", font=ctk.CTkFont(size=16, weight="bold"),
+            text_color="white", font=fonte(FONTE_SECAO, negrito=True),
             anchor="w"
         ).pack(anchor="w", pady=(0,2))
 
-        badge_perfil=ctk.CTkFrame(frame_perfil, fg_color="#3A5B7C", 
+        badge_perfil=ctk.CTkFrame(frame_perfil, fg_color=self._cor_hover,
                                   corner_radius=10)
         badge_perfil.pack(anchor="w")
 
         ctk.CTkLabel(badge_perfil, text=usuario_perfil,
-                     text_color="#B3D4F0", font=ctk.CTkFont(size=11, weight="bold"),
+                     text_color="white", font=fonte(FONTE_ROTULO, negrito=True),
                      anchor="w").pack(padx=10, pady=2)
 
         #linha separadora 
@@ -603,8 +791,8 @@ class Sidebar(ctk.CTkFrame):
                     ctk.CTkLabel(
                         self._menu_scroll, 
                         text=label_pendente.upper(),
-                        text_color="#7fa8cc",
-                        font=ctk.CTkFont(size=9, weight="bold"),
+                        text_color=self._cor_grupo,
+                        font=fonte(FONTE_ROTULO, negrito=True),
                         anchor="w",
                     ).pack(fill="x", padx=14, pady=(10, 2))
 
@@ -616,9 +804,9 @@ class Sidebar(ctk.CTkFrame):
                     fg_color="transparent",
                     text_color="white",
                     hover_color=self._cor_hover,
-                    height=32,
+                    height=ALTURA_CONTROLE,
                     corner_radius=6,
-                    font=ctk.CTkFont(size=12),
+                    font=fonte(FONTE_CORPO),
                     state="normal",
                     command=lambda d=destino: self._clicar(d)
                 )
@@ -631,16 +819,16 @@ class Sidebar(ctk.CTkFrame):
 
         #botão troca senha
         btn_senha= ctk.CTkButton(frame_rodape, text="Trocar senha",
-                                 fg_color="transparent", text_color="#888780", height=30,
-                                 font=ctk.CTkFont(size=11),
+                                 fg_color="transparent", text_color=COR_SIDEBAR_TEXTO_SEC, height=30,
+                                 hover_color=self._cor_hover, font=fonte(FONTE_ROTULO),
                                  command=lambda:self._on_navigate("troca_senha"))
         btn_senha.grid(row=0,column=0, padx=(0,4), sticky="ew")
 
         #botão sair
         btn_sair= ctk.CTkButton(
-            frame_rodape, text="Sair",width=50, height=24,
-            fg_color="transparent",text_color="#888780",
-            font=ctk.CTkFont(size=11, weight="bold"),command=self._on_logout
+            frame_rodape, text="Sair",width=50, height=30,
+            fg_color="transparent",text_color=COR_SIDEBAR_TEXTO_SEC, hover_color=self._cor_hover,
+            font=fonte(FONTE_ROTULO, negrito=True),command=self._on_logout
         )
         btn_sair.grid(row=0,column=1,padx=(4,0), sticky="ew")
 
@@ -656,7 +844,7 @@ class Sidebar(ctk.CTkFrame):
                 self, text=texto_troca, anchor="w",
                 fg_color=self._cor_hover, hover_color=self._cor_ativo,
                 text_color="white", height=38, corner_radius=0,
-                font=ctk.CTkFont(size=12, weight="bold"),
+                font=fonte(FONTE_CORPO, negrito=True),
                 command=self._on_trocar_modo,
             )
             btn_modo.pack(fill="x", side="bottom")

@@ -23,8 +23,10 @@ from Modulo_02_estoque import NFeParser, EstoqueService
 logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    COR_AZUL, COR_AZUL_M, COR_CINZA_E, COR_CINZA_B, COR_BRANCO,
-    COR_VERDE_BG, COR_VERDE_T, COR_AMBER_BG, COR_AMBER_T, COR_VERM_BG, COR_VERM_T,
+    ALTURA_TOPBAR, COR_AMBER_BG, COR_AMBER_BORDA, COR_AMBER_T, COR_AZUL, COR_AZUL_H,
+    COR_AZUL_M, COR_BRANCO, COR_CINZA_B, COR_CINZA_E, COR_FUNDO_CAB, COR_TEXTO, COR_TEXTO_AUX,
+    COR_VERDE_BG, COR_VERDE_T, COR_VERM_BG, COR_VERM_T, FONTE_AUX, FONTE_CORPO, FONTE_ROTULO,
+    FONTE_TITULO, fonte,
 )
 
 #Mapeamento de unidades NF-e -> unidadeEstoqueEnum
@@ -60,10 +62,10 @@ class TelaImportarNFe(ctk.CTkFrame):
    
    #________________CONSTRUÇÂO______________________________________________________________
     def _construir(self):
-      topbar= ctk.CTkFrame(self,fg_color=COR_BRANCO,height=44,corner_radius=0)
+      topbar= ctk.CTkFrame(self,fg_color=COR_BRANCO,height=ALTURA_TOPBAR,corner_radius=0)
       topbar.pack(fill="x")
       topbar.pack_propagate(False)
-      ctk.CTkLabel(topbar,text="Importação de NF-e", font=ctk.CTkFont(size=13,weight="bold"),
+      ctk.CTkLabel(topbar,text="Importação de NF-e", font=fonte(FONTE_TITULO, negrito=True),
                    text_color=COR_AZUL).pack(side="left",padx=16, pady=10)
       
       self._banner= FeedbackBanner(self)
@@ -82,14 +84,14 @@ class TelaImportarNFe(ctk.CTkFrame):
 
       ctk.CTkButton(
          row_arq, text="Selecionar arquivo XML ...", width=200, height=34,
-         fg_color=COR_BRANCO, text_color="#3d3d3a",
+         fg_color=COR_BRANCO, text_color=COR_TEXTO,
          border_width=1, border_color= COR_CINZA_B, hover_color=COR_CINZA_E,
          command= self._selecionar_arquivo,
       ).pack(side="left")
 
       self._lbl_arquivo= ctk.CTkLabel(
          row_arq, text="Nenhum arquivo selecionado.",
-         text_color="#888780", font= ctk.CTkFont(size=11))
+         text_color=COR_TEXTO_AUX, font= fonte(FONTE_AUX))
       self._lbl_arquivo.pack(side="left", padx=12)
 
    #_____seção 2:Prévia(criada aqui, exibida ao carregar)_________________________________________
@@ -97,8 +99,8 @@ class TelaImportarNFe(ctk.CTkFrame):
       self._sec2= _SecaoCard(self._scroll_principal, titulo="Prévia dos itens da nota")
       
       self._lbl_cabecalho=ctk.CTkLabel(
-         self._sec2, text="", text_color="#3d3d3a",
-         font=ctk.CTkFont(size=12), justify="left", anchor="w")
+         self._sec2, text="", text_color=COR_TEXTO,
+         font=fonte(FONTE_CORPO), justify="left", anchor="w")
       self._lbl_cabecalho.pack(fill="x", padx=14,pady=(0,8))
 
       self._scroll_itens= ctk.CTkScrollableFrame(
@@ -110,7 +112,7 @@ class TelaImportarNFe(ctk.CTkFrame):
       self._sec3= _SecaoCard(
          self._scroll_principal,
          titulo="Produtos não cadastrados",
-         cor_borda="#EF9F27", cor_fundo=COR_AMBER_BG)
+         cor_borda=COR_AMBER_BORDA, cor_fundo=COR_AMBER_BG)
       
       self._frame_ausentes= ctk.CTkFrame(self._sec3,fg_color="transparent")
       self._frame_ausentes.pack(fill="x",padx=14, pady=(0,8))
@@ -123,34 +125,34 @@ class TelaImportarNFe(ctk.CTkFrame):
       
       ctk.CTkLabel(self._frame_auto,
                    text="Centro de alocação para os produtos a cadastrar",
-                   text_color="#3d3d3a",
-                   font=ctk.CTkFont(size=11, weight="bold"),
+                   text_color=COR_TEXTO,
+                   font=fonte(FONTE_ROTULO, negrito=True),
                    anchor="w").pack(fill="x", padx=12, pady=(10,4))
       self._opt_centro= ctk.CTkOptionMenu(
          self._frame_auto,
          values=["almoxarifado","farmacia", "deposito"],
          width=200, height=32, corner_radius=6,
-         fg_color= COR_BRANCO, button_color= COR_AZUL_M, text_color="#3d3d3a")
+         fg_color= COR_BRANCO, button_color= COR_AZUL_M, text_color=COR_TEXTO)
       self._opt_centro.pack(anchor="w", padx=12)
 
       ctk.CTkLabel(
          self._frame_auto,
          text="Os demais campos poderão ser completados depois em Produtos-> editar",
-         text_color="#888780", font=ctk.CTkFont(size=10),
+         text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX),
          justify="left", anchor="w").pack(fill="x",padx=12, pady=(4,6))
       
       row_auto_btns= ctk.CTkFrame(self._frame_auto, fg_color="transparent")
       row_auto_btns.pack(anchor="e", padx=12, pady=(0,10))
       ctk.CTkButton(row_auto_btns, text="Cancelar", width=90,height=28,
-                    fg_color=COR_BRANCO, text_color="#3d3d3a",
+                    fg_color=COR_BRANCO, text_color=COR_TEXTO,
                     border_width=1, border_color=COR_CINZA_B, hover_color=COR_CINZA_E,
-                    font=ctk.CTkFont(size=11),
+                    font=fonte(FONTE_CORPO),
                     command=self._ocultar_painel_auto,
                     ).pack(side="left",padx=(0,8))
       ctk.CTkButton(
          row_auto_btns,text="Cadastrar agora", width=140, height=28,
-         fg_color=COR_AZUL_M, hover_color="#1a5276",
-         font=ctk.CTkFont(size=11),
+         fg_color=COR_AZUL_M, text_color=COR_BRANCO, hover_color=COR_AZUL_H,
+         font=fonte(FONTE_CORPO),
          command= self._executar_cadastro_automatico,
          ).pack(side="left")
       
@@ -162,8 +164,8 @@ class TelaImportarNFe(ctk.CTkFrame):
          row_s3_btns,
          text="Cadastrar automaticamente via NF-e",
          width=260, height=32,
-         fg_color=COR_AZUL_M, hover_color="#1a5276",
-         font= ctk.CTkFont(size=12),
+         fg_color=COR_AZUL_M, text_color=COR_BRANCO, hover_color=COR_AZUL_H,
+         font= fonte(FONTE_CORPO),
          command= self._mostrar_painel_auto)
       self._btn_auto.pack(side="left",padx=(0,10))
 
@@ -171,9 +173,9 @@ class TelaImportarNFe(ctk.CTkFrame):
          row_s3_btns,
          text="Cadastrar manualmente",
          width=180, height=32,
-         fg_color= COR_BRANCO, text_color="#3d3d3a",
+         fg_color= COR_BRANCO, text_color=COR_TEXTO,
          border_width=1, border_color=COR_CINZA_B, hover_color= COR_CINZA_E,
-         font=ctk.CTkFont(size=12),
+         font=fonte(FONTE_CORPO),
          command= lambda: self._on_navigate("novo_produto"),
       ).pack(side="left")
 
@@ -183,14 +185,14 @@ class TelaImportarNFe(ctk.CTkFrame):
          self._scroll_principal, fg_color="transparent")
       ctk.CTkButton(
          self._sec4, text="Cancelar", width=100, height=34,
-         fg_color=COR_BRANCO, text_color="#3d3d3a",
+         fg_color=COR_BRANCO, text_color=COR_TEXTO,
          border_width=1, border_color=COR_CINZA_B, hover_color=COR_CINZA_E,
          command= lambda: self._on_navigate("entrada_manual"),
       ).pack(side="left", padx=(0,8))
 
       self._btn_confirmar=ctk.CTkButton(
          self._sec4, text="Confirma importação", width=180,height=34,
-         fg_color= COR_AZUL_M, hover_color="#1a5276",
+         fg_color= COR_AZUL_M, text_color=COR_BRANCO, hover_color=COR_AZUL_H,
          state="disabled",
          command=self._confirmar_importacao)
       self._btn_confirmar.pack(side="left")
@@ -246,19 +248,19 @@ class TelaImportarNFe(ctk.CTkFrame):
        for w in self._scroll_itens.winfo_children():
           w.destroy()
 
-       hdr= ctk.CTkFrame(self._scroll_itens, fg_color="#FAFAF8", corner_radius=0)
+       hdr= ctk.CTkFrame(self._scroll_itens, fg_color=COR_FUNDO_CAB, corner_radius=0)
        hdr.pack(fill="x")
        for col, (txt, larg) in enumerate([
            ("#", 30), ("Descrição", 240), ("EAN", 130),
             ("Qtd", 60), ("V.Unit", 80), ("Lote", 100),
             ("Vencimento", 100), ("Status", 120),
        ]):
-         ctk.CTkLabel(hdr, text=txt.upper(), text_color="#888780",
-                      font= ctk.CTkFont(size=9, weight="bold"),
+         ctk.CTkLabel(hdr, text=txt.upper(), text_color=COR_TEXTO_AUX,
+                      font= fonte(FONTE_ROTULO, negrito=True),
                       weidth= larg, anchor="w",
                       ).grid(row=0, column=col, padx=6, pady=4, sticky="w")
        for i, item in enumerate(dados.itens):
-          bg=COR_BRANCO if i%2==0 else "#97DCF8"
+          bg=COR_BRANCO if i%2==0 else COR_CINZA_E
           row=ctk.CTkFrame(self._scroll_itens, fg_color=bg, corner_radius=0)
           row.pack(fill="x")
           st_txt="Cadastrado" if item.cadastrado else "Não cadastrado"
@@ -275,12 +277,12 @@ class TelaImportarNFe(ctk.CTkFrame):
                (item.num_lote or "—", 100),
                (venc, 100),
           ]):
-               ctk.CTkLabel(row, text=val, text_color="#3d3d3a",
-                            font= ctk.CTkFont(size=11), width= larg,
+               ctk.CTkLabel(row, text=val, text_color=COR_TEXTO,
+                            font= fonte(FONTE_AUX), width= larg,
                             anchor="w").grid(
                                row=0, column= col, padx=6, pady=5, sticky="w")
                ctk.CTkLabel(row, text=st_txt, fg_color=st_bg, text_color= st_tc,
-                            font=ctk.CTkFont(size=9,weight="bold"), 
+                            font=fonte(FONTE_ROTULO, negrito=True), 
                             corner_radius=6, padx=6, pady=2, width=120,
                             ).grid(row=0, column=7, padx=6, pady=5, sticky="w")
        self._sec2.pack(fill="x", padx=16,pady=(10,0))
@@ -309,7 +311,7 @@ class TelaImportarNFe(ctk.CTkFrame):
                 f"A nota não pode ser importada parcialmente (RN-06).\n"
                 f"Escolha uma das opções abaixo:"),
                 text_color=COR_AMBER_T,
-                font=ctk.CTkFont(size=11),
+                font=fonte(FONTE_AUX),
                 justify="left", anchor="w",
        ).pack(fill="x", pady=(0,8))
 
@@ -324,7 +326,7 @@ class TelaImportarNFe(ctk.CTkFrame):
          ctk.CTkLabel(
             card,
             text=f"{item.desicao}",
-            font=ctk.CTkFont(size=12, weight="bold"),
+            font=fonte(FONTE_ROTULO, negrito=True),
             text_color=COR_AZUL, anchor="w",            
          ).pack(fill="x", padx=10, pady=(8,0))
 
@@ -338,7 +340,7 @@ class TelaImportarNFe(ctk.CTkFrame):
          )
          ctk.CTkLabel(
             card, text=dados_txt,
-            font=ctk.CTkFont(size=10), text_color="#888780",
+            font=fonte(FONTE_AUX), text_color=COR_TEXTO_AUX,
             anchor="w", justify="left",
          ).pack(fill="x", pack=10, pady=(2,8))
        ctk.CTkLabel(
@@ -346,7 +348,7 @@ class TelaImportarNFe(ctk.CTkFrame):
 
           text="ℹ  Campos preenchidos automaticamente: nome, EAN, unidade de estoque.\n"
                  "    Campos que precisarão ser revisados depois: marca, fornecedor, estoque mínimo.",
-                 text_color="#888780", font= ctk.CTkFont(size=10),
+                 text_color=COR_TEXTO_AUX, font= fonte(FONTE_AUX),
                  justify="left", anchor="w",
        ).pack(fill="x", pady=(0,6))
    
@@ -462,10 +464,10 @@ class _SecaoCard(ctk.CTkFrame):
 
    def __init__(self, master, titulo:str,
                 cor_borda: str=None, cor_fundo: str= COR_BRANCO, **kwargs):
-      borda= cor_borda or  "#E8E6DE"
+      borda= cor_borda or  COR_CINZA_B
       super().__init__(master, fg_color=cor_fundo, corner_radius=8, 
                        border_width=1, border_color=borda, **kwargs)
       ctk.CTkLabel(self, text=titulo,
-                   font=ctk.CTkFont(size=12,weight="bold"),
+                   font=fonte(FONTE_ROTULO, negrito=True),
                    text_color=COR_AZUL).pack(anchor="w", padx=14, pady=(12,0))
-      ctk.CTkFrame(self, fg_color="#E8E6DE", height=1).pack(fill="x", padx=14, pady=(6,10))
+      ctk.CTkFrame(self, fg_color=COR_CINZA_B, height=1).pack(fill="x", padx=14, pady=(6,10))

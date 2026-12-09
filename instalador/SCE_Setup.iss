@@ -17,6 +17,9 @@
 #define AppExeName   "SCE_Uro.exe"
 #define SourceDir    "..\dist\SCE_Uro_v" + AppVersion
 #define AppIcon      "..\assets\Logo_Uro_sem_Nome.ico"
+; Mesmo ID que gui/app.py define (SetCurrentProcessExplicitAppUserModelID): o
+; Windows agrupa atalho fixado e janela aberta sob o mesmo ícone na barra.
+#define AppUserModelID "uronefrologia.sce"
 
 [Setup]
 ; GUID único — não alterar entre versões (identifica o app no Windows)
@@ -39,6 +42,10 @@ WizardStyle=modern
 CloseApplications=yes
 CloseApplicationsFilter={#AppExeName}
 RestartApplications=no
+
+; Avisa o Windows (SHChangeNotify) para atualizar o cache de ícones ao fim da
+; instalação — sem isso, atalhos já existentes podem continuar com o ícone antigo.
+ChangesAssociations=yes
 
 ; Admin necessário para instalar em Program Files
 PrivilegesRequired=admin
@@ -68,11 +75,12 @@ Source: "{#SourceDir}\*"; \
   Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\{#AppName}";   Filename: "{app}\{#AppExeName}"
+Name: "{group}\{#AppName}";   Filename: "{app}\{#AppExeName}"; \
+  IconFilename: "{app}\{#AppExeName}"; AppUserModelID: "{#AppUserModelID}"
 Name: "{group}\Desinstalar";  Filename: "{uninstallexe}"
 Name: "{commondesktop}\SCE Uro-Nefrologia"; \
   Filename: "{app}\{#AppExeName}"; \
-  IconFilename: "{app}\{#AppExeName}"; \
+  IconFilename: "{app}\{#AppExeName}"; AppUserModelID: "{#AppUserModelID}"
 
 [Run]
 ; Abre o SCE após instalação normal (não executa em modo /SILENT)

@@ -13,7 +13,9 @@ from gui.componentes.form_widgets import FeedbackBanner
 logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    COR_AZUL, COR_AZUL_M, COR_CINZA_E, COR_CINZA_B, COR_BRANCO, COR_VERDE, COR_VERM,
+    ALTURA_TOPBAR, COR_AMBER_BG, COR_AMBER_BORDA, COR_AMBER_T, COR_AZUL, COR_AZUL_H,
+    COR_AZUL_M, COR_BRANCO, COR_CINZA_B, COR_CINZA_E, COR_TEXTO, COR_TEXTO_AUX, COR_VERDE,
+    FONTE_AUX, FONTE_CORPO, FONTE_ROTULO, FONTE_TITULO, fonte,
 )
 
 PERIODICIDADES = ["diario", "semanal", "mensal"]
@@ -42,11 +44,11 @@ class TelaAgendamento(ctk.CTkFrame):
     # ── Construção ────────────────────────────────────────────────────────────
 
     def _construir(self):
-        self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=44, corner_radius=0)
+        self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=ALTURA_TOPBAR, corner_radius=0)
         self._topbar.pack(fill="x")
         self._topbar.pack_propagate(False)
         ctk.CTkLabel(self._topbar, text="Agendamento de relatórios",
-                     font=ctk.CTkFont(size=13, weight="bold"),
+                     font=fonte(FONTE_TITULO, negrito=True),
                      text_color=COR_AZUL).pack(side="left", padx=16)
 
         self._banner = FeedbackBanner(self)
@@ -57,7 +59,7 @@ class TelaAgendamento(ctk.CTkFrame):
         card.pack(fill="x", padx=16, pady=12)
 
         ctk.CTkLabel(card, text="Configurar envio automático por tipo de relatório",
-                     font=ctk.CTkFont(size=12, weight="bold"),
+                     font=fonte(FONTE_ROTULO, negrito=True),
                      text_color=COR_AZUL).pack(anchor="w", padx=14, pady=(12, 0))
         ctk.CTkFrame(card, fg_color=COR_CINZA_B, height=1).pack(
             fill="x", padx=14, pady=(6, 0))
@@ -70,14 +72,14 @@ class TelaAgendamento(ctk.CTkFrame):
             self._linhas.append(linha)
 
         # Aviso sobre scheduler
-        aviso = ctk.CTkFrame(card, fg_color="#FAEEDA", corner_radius=6,
-                              border_width=1, border_color="#EF9F27")
+        aviso = ctk.CTkFrame(card, fg_color=COR_AMBER_BG, corner_radius=6,
+                              border_width=1, border_color=COR_AMBER_BORDA)
         aviso.pack(fill="x", padx=14, pady=(8, 14))
         ctk.CTkLabel(aviso,
                      text="⚠  Notificações e relatórios automáticos só são disparados "
                           "enquanto o SCE estiver aberto em alguma estação (Risco R-01).\n"
                           "Recomenda-se deixar o SCE aberto na máquina do TI ou servidor.",
-                     text_color="#854F0B", font=ctk.CTkFont(size=10),
+                     text_color=COR_AMBER_T, font=fonte(FONTE_AUX),
                      justify="left", anchor="w", wraplength=700).pack(
             fill="x", padx=10, pady=8)
 
@@ -85,13 +87,13 @@ class TelaAgendamento(ctk.CTkFrame):
         row_btns = ctk.CTkFrame(self, fg_color="transparent")
         row_btns.pack(anchor="e", padx=16, pady=(0, 16))
         ctk.CTkButton(row_btns, text="Cancelar", width=100, height=34,
-                      fg_color=COR_BRANCO, text_color="#3d3d3a",
+                      fg_color=COR_BRANCO, text_color=COR_TEXTO,
                       border_width=1, border_color=COR_CINZA_B,
                       hover_color=COR_CINZA_E,
                       command=lambda: self._on_navigate("relatorios")
                       ).pack(side="left", padx=(0, 8))
         ctk.CTkButton(row_btns, text="Salvar agendamentos", width=170, height=34,
-                      fg_color=COR_AZUL_M, hover_color="#1a5276",
+                      fg_color=COR_AZUL_M, text_color=COR_BRANCO, hover_color=COR_AZUL_H,
                       command=self._salvar).pack(side="left")
 
     # ── Dados ─────────────────────────────────────────────────────────────────
@@ -133,7 +135,7 @@ class _LinhaAgendamento(ctk.CTkFrame):
         self._obrigatorio = obrigatorio
 
         # Separador superior
-        ctk.CTkFrame(self, fg_color="#E8E6DE", height=1).pack(fill="x", pady=(0, 8))
+        ctk.CTkFrame(self, fg_color=COR_CINZA_B, height=1).pack(fill="x", pady=(0, 8))
 
         corpo = ctk.CTkFrame(self, fg_color="transparent")
         corpo.pack(fill="x")
@@ -144,12 +146,12 @@ class _LinhaAgendamento(ctk.CTkFrame):
         info.grid(row=0, column=0, sticky="w")
 
         ctk.CTkLabel(info, text=rotulo,
-                     font=ctk.CTkFont(size=13, weight="bold"),
-                     text_color="#3d3d3a", anchor="w").pack(anchor="w")
+                     font=fonte(FONTE_CORPO, negrito=True),
+                     text_color=COR_TEXTO, anchor="w").pack(anchor="w")
 
         self._lbl_detalhe = ctk.CTkLabel(
             info, text="Desabilitado — último envio: nunca",
-            font=ctk.CTkFont(size=10), text_color="#888780", anchor="w")
+            font=fonte(FONTE_AUX), text_color=COR_TEXTO_AUX, anchor="w")
         self._lbl_detalhe.pack(anchor="w")
 
         # Coluna direita: periodicidade + horário + toggle
@@ -159,8 +161,8 @@ class _LinhaAgendamento(ctk.CTkFrame):
         self._opt_per = ctk.CTkOptionMenu(
             controles, values=PERIODICIDADES,
             width=100, height=28, corner_radius=4,
-            fg_color="#F2F1ED", button_color=COR_AZUL_M,
-            text_color="#3d3d3a", font=ctk.CTkFont(size=11))
+            fg_color=COR_CINZA_E, button_color=COR_AZUL_M,
+            text_color=COR_TEXTO, font=fonte(FONTE_AUX))
         self._opt_per.pack(side="left", padx=(0, 8))
         self._opt_per.set("diario")
 

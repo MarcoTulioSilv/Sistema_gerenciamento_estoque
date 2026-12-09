@@ -4,36 +4,36 @@ Tela T-03 - Listagem de produtos - Técnico e ti
 """
 import logging
 import customtkinter as ctk
-import tkinter as tk
 from Modulo_02_estoque import EstoqueService
-from Modulo_02_estoque import LoteRepo
-from datetime import date
 
-from gui.componentes.tabela_scroll import TabelaScroll
+from gui.componentes.tabela_canvas import TabelaCanvas, Coluna, Texto, Selo, Botao, Botoes
 
 logger= logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    COR_AZUL, COR_AZUL_M, COR_AZUL_L, COR_CINZA_E, COR_CINZA_B,
-    COR_BRANCO, COR_VERDE, COR_AMBER, COR_VERM,
+    ALTURA_CONTROLE, ALTURA_TOPBAR, COR_AMBER_BG, COR_AMBER_T, COR_AZUL, COR_AZUL_H,
+    COR_AZUL_M, COR_BRANCO, COR_CINZA_B, COR_CINZA_E, COR_NEUTRO_BG, COR_TEXTO,
+    COR_TEXTO_FORTE, COR_TEXTO_SEC, COR_VERDE_BG, COR_VERDE_T, FONTE_CORPO, FONTE_TITULO,
+    fonte,
 )
 
 _STATUS_COR={
-     "Ativo":          ("#EAF3DE", "#27500A"),
-    "Inativo":        ("#F1EFE8", "#5F5E5A"),
-    "Estoque baixo":  ("#FAEEDA", "#854F0B"),
+     "Ativo":          (COR_VERDE_BG, COR_VERDE_T),
+    "Inativo":        (COR_NEUTRO_BG, COR_TEXTO_SEC),
+    "Estoque baixo":  (COR_AMBER_BG, COR_AMBER_T),
 }
 
-# Colunas: (header, largura)
+# Larguras mínimas na escala 1,0; as colunas com peso dividem a sobra e
+# quebram o texto. A soma das mínimas cabe em 1280×720 sem rolagem lateral.
 _COLUNAS = [
-    ("Nome",      300),
-    ("EAN ",       150),
-    ("Marca ",     150),
-    ("Fornecedor ", 150),
-    ("Est.mín.",   80),
-    ("Saldo ",      80),
-    ("Status",    100),
-    ("Ações",     100),
+    Coluna("Nome",        180, peso=4),
+    Coluna("EAN",         130),
+    Coluna("Marca",       100, peso=1),
+    Coluna("Fornecedor",  110, peso=2),
+    Coluna("Est. mín.",    80, alinhar="center"),
+    Coluna("Saldo",        80, alinhar="center"),
+    Coluna("Status",      120, alinhar="center"),
+    Coluna("Ações",       166, alinhar="center"),
 ]
 
 class TelaProdutos(ctk.CTkFrame):
@@ -56,16 +56,16 @@ class TelaProdutos(ctk.CTkFrame):
 
     def _construir(self):
         #Topbar
-        topbar= ctk.CTkFrame(self, fg_color=COR_BRANCO, height=44, corner_radius=0)
+        topbar= ctk.CTkFrame(self, fg_color=COR_BRANCO, height=ALTURA_TOPBAR, corner_radius=0)
         topbar.pack(fill="x")
         topbar.pack_propagate(False)
         ctk.CTkLabel(topbar, text="Produtos",
-                     font= ctk.CTkFont(size=13, weight="bold"),
+                     font= fonte(FONTE_TITULO, negrito=True),
                      text_color= COR_AZUL).pack(side="left", padx=16, pady=10)
-        ctk.CTkButton(topbar, text="+ Novo produto", width=130, height= 28,
-                      fg_color= COR_AZUL_M, hover_color="#1a5276",
-                      font= ctk.CTkFont(size=12),
-                      command=lambda: self._on_navigate("novo_produto")).pack(side="right", padx=16, pady=8)
+        ctk.CTkButton(topbar, text="+ Novo produto", height=ALTURA_CONTROLE,
+                      fg_color= COR_AZUL_M, text_color=COR_BRANCO, hover_color=COR_AZUL_H,
+                      font=fonte(FONTE_CORPO, negrito=True),
+                      command=lambda: self._on_navigate("novo_produto")).pack(side="right", padx=16)
         
         #filtros
         filt= ctk.CTkFrame(self, fg_color="transparent")
@@ -80,46 +80,22 @@ class TelaProdutos(ctk.CTkFrame):
             filt,
             values=["Todas as situações", "Somente ativos", "Somente inativos", "Estoque baixo"],
             width=170, height=32, corner_radius=6,
-            fg_color=COR_BRANCO, button_color=COR_AZUL_M, text_color="#161614",
+            fg_color=COR_BRANCO, button_color=COR_AZUL_M, text_color=COR_TEXTO_FORTE,
             command=self._filtrar)
         self._opt_lista.pack(side="left", padx=(0,8))
 
         ctk.CTkButton(filt, text="Limpar", width=70, height=32,
-                      fg_color=COR_BRANCO, text_color="#3d3d3a",
+                      fg_color=COR_BRANCO, text_color=COR_TEXTO,
                       border_width=1, border_color= COR_CINZA_B,
                       hover_color= COR_CINZA_E,
                       command= self._limpar_filtros).pack(side="left")
 
 
-        # Tabela: cabeçalho (row 0) e linhas de dados (row 1+) compartilham a
-        # MESMA grade (self._tabela.grade) — garante alinhamento de coluna
-        # de verdade, e dá scroll vertical + horizontal juntos (ver
-        # gui/componentes/tabela_scroll.py).
-        self._tabela = TabelaScroll(self, fg_color_grade=COR_BRANCO,
-                                    border_width=1, border_color=COR_CINZA_B, corner_radius=0)
+        # Lista desenhada num canvas (TabelaCanvas): uma CTkEntry por célula
+        # travava o scroll infinito e o A+/A-. Duplo clique copia a célula
+        # (as entries somente-leitura permitiam selecionar o EAN).
+        self._tabela = TabelaCanvas(self, _COLUNAS, copiavel=True)
         self._tabela.pack(fill="both", expand=True, padx=16, pady=(10, 16))
-
-        grade = self._tabela.grade
-        for col, (txt, largura) in enumerate(_COLUNAS):
-            grade.grid_columnconfigure(col, minsize=largura)
-        grade.grid_columnconfigure(0, weight=1)  # Nome — absorve o espaço sobrando
-
-        for col, (txt, largura) in enumerate(_COLUNAS):
-            ancora = "w" if col == 0 else "center"
-
-            celula = ctk.CTkFrame(grade, fg_color="#FAFAF8", corner_radius=0)
-            celula.grid(row=0, column=col, sticky="nsew")
-
-            ctk.CTkLabel(celula, text=txt.upper(), text_color="#888780",
-                         font=ctk.CTkFont(size=10, weight="bold"),
-                         anchor=ancora
-                         ).pack(side="left", fill="x", expand=True, padx=8, pady=6)
-
-            # Injeta a barra de divisão de 1px à direita (exceto na última coluna)
-            if col < len(_COLUNAS) - 1:
-                divisor = ctk.CTkFrame(celula, width=1, height=18, fg_color=COR_CINZA_B)
-                divisor.pack_propagate(False) # Impede que a barra mude de tamanho
-                divisor.pack(side="right", pady=6)
 
     def _carregar_todos(self):
         self._dados_completos = []
@@ -174,21 +150,8 @@ class TelaProdutos(ctk.CTkFrame):
             
         self._lista_filtrada_atual = filtrados  # Guarda a lista completa
         self._pagina_atual = 0
-        self._tabela.limpar_linhas(a_partir_da_row=1)
+        self._tabela.limpar()
         self._renderizar_proxima_pagina()
-
-    def _limpar_filtros(self):
-        busca = self._entry_busca.get().strip()
-        situacao = self._opt_lista.get()
-
-        # 1. VALIDAÇÃO DE ESTADO: Se já está tudo limpo, aborta a função silenciosamente!
-        if not busca and situacao == "Todas as situações":
-            return
-
-        self._entry_busca.delete(0, "end")
-        self._opt_lista.set("Todas as situações") # Corrigido a letra maiúscula aqui para coincidir com a lista
-        
-        self._filtrar()
 
     def _limpar_filtros(self):
         self._entry_busca.delete(0, "end")
@@ -196,65 +159,30 @@ class TelaProdutos(ctk.CTkFrame):
         self._filtrar()
     
     def _renderizar(self, lista_produtos, indice_inicial: int):
-        """Apenas desenha os componentes visuais, sem processamento de dados."""
-        grade = self._tabela.grade
-
+        """Apenas desenha as linhas, sem processamento de dados."""
         if not lista_produtos and indice_inicial == 0:
-            ctk.CTkLabel(grade, text="Nenhum produto encontrado.",
-                         text_color="#888780", font=ctk.CTkFont(size=12)
-                         ).grid(row=1, column=0, columnspan=len(_COLUNAS), pady=24)
+            self._tabela.mostrar_mensagem("Nenhum produto encontrado.")
             return
 
-        for offset, (p, saldo, status) in enumerate(lista_produtos):
-            i = indice_inicial + offset
-            row_idx = i + 1  # row 0 é o cabeçalho, na mesma grade
-            bg = COR_BRANCO if i % 2 == 0 else COR_CINZA_E
-
-            valores = [
-                p.nome,
-                p.ean or "-",
-                p.marca or "—",
-                p.fornecedor or "-",
-                str(p.estoque_minimo),
-                str(saldo),
-            ]
-
-            for col, val in enumerate(valores):
-                justifica = "center" if col in (4, 5) else "left"
-                ctk.CTkEntry(grade, textvariable=tk.StringVar(value=val),
-                             state="readonly", justify=justifica,
-                             text_color="#3d3d3a", fg_color=bg, border_width=0,
-                             font=ctk.CTkFont(size=12)
-                             ).grid(row=row_idx, column=col, padx=8, pady=7, sticky="nsew")
-
-            # --- STATUS VISUAL ---
-            fg, tc = _STATUS_COR.get(status, ("#F1EFE8", "#5F5E5A"))
-            wrap_status = ctk.CTkFrame(grade, fg_color="transparent", corner_radius=0)
-            wrap_status.grid(row=row_idx, column=6, padx=8, pady=6, sticky="nsew")
-            ctk.CTkLabel(wrap_status, text=status, fg_color=fg, text_color=tc,
-                         font=ctk.CTkFont(size=10, weight="bold"),
-                         corner_radius=8, padx=8, pady=2).pack()
-
-            # --- AÇÕES (alinhadas à direita, fundo zebrado preenchendo a célula) ---
-            wrap_acoes = ctk.CTkFrame(grade, fg_color="transparent", corner_radius=0)
-            wrap_acoes.grid(row=row_idx, column=7, padx=8, pady=4, sticky="nsew")
-            botoes = ctk.CTkFrame(wrap_acoes, fg_color="transparent")
-            botoes.pack(side="right")
-
+        linhas = []
+        for p, saldo, status in lista_produtos:
             pid = p.id
-            ctk.CTkButton(botoes, text="Editar", width=64, height=26,
-                          fg_color=COR_BRANCO, text_color="#3d3d3a",
-                          border_width=1, border_color=COR_CINZA_B, hover_color=COR_CINZA_E,
-                          font=ctk.CTkFont(size=11),
-                          command=lambda p=pid: self._on_navigate("editar_produto", extra=p)
-                          ).pack(side="left", padx=(0,4))
-
-            ctk.CTkButton(botoes, text="Ver lotes", width=72, height=26,
-                          fg_color=COR_BRANCO, text_color="#3d3d3a",
-                          border_width=1, border_color=COR_CINZA_B, hover_color=COR_CINZA_E,
-                          font=ctk.CTkFont(size=11),
-                          command=lambda p=pid: self._on_navigate("posicao", extra=p)
-                          ).pack(side="left")
+            linhas.append([
+                Texto(p.nome),
+                Texto(p.ean or "—"),
+                Texto(p.marca or "—"),
+                Texto(p.fornecedor or "—"),
+                Texto(str(p.estoque_minimo)),
+                Texto(str(saldo)),
+                Selo(status, *_STATUS_COR.get(status, (COR_NEUTRO_BG, COR_TEXTO_SEC))),
+                Botoes([
+                    Botao("Editar", lambda p=pid: self._on_navigate("editar_produto", extra=p),
+                          cor=COR_TEXTO, hover=COR_CINZA_E),
+                    Botao("Ver lotes", lambda p=pid: self._on_navigate("posicao", extra=p),
+                          cor=COR_TEXTO, hover=COR_CINZA_E),
+                ]),
+            ])
+        self._tabela.adicionar_linhas(linhas)
 
     def _renderizar_proxima_pagina(self):
         #avisa ao sistema que já estamos buscando dados para ele não duplicar
@@ -276,14 +204,30 @@ class TelaProdutos(ctk.CTkFrame):
         
         if not self._carregando_pagina and inicio_proxima < len(self._lista_filtrada_atual):
             try:
-                _, bottom = self._tabela._canvas.yview()
-
-                if bottom >= 0.95:
+                if self._tabela.fracao_final_visivel() >= 0.95:
                     self._renderizar_proxima_pagina()
             except Exception:
                 pass
             
         self._timer_scroll = self.after(200, self._monitorar_scroll)
+
+    # ── Navegação (voltar de Editar / Ver lotes) ──────────────────────────────
+
+    def capturar_estado(self) -> dict:
+        return {"busca": self._entry_busca.get(), "situacao": self._opt_lista.get(),
+                "paginas": self._pagina_atual, "rolagem": self._tabela.posicao_rolagem()}
+
+    def restaurar_estado(self, estado: dict):
+        """Reaplica filtros, páginas carregadas e posição da rolagem."""
+        self._entry_busca.delete(0, "end")
+        self._entry_busca.insert(0, estado["busca"])
+        if estado["situacao"] in self._opt_lista.cget("values"):
+            self._opt_lista.set(estado["situacao"])
+        self._filtrar()
+        while (self._pagina_atual < estado["paginas"]
+               and self._pagina_atual * self._itens_por_pagina < len(self._lista_filtrada_atual)):
+            self._renderizar_proxima_pagina()
+        self._tabela.rolar_para(estado["rolagem"])
 
     def limpar_memoria(self):
 

@@ -11,6 +11,7 @@ from tkinter import messagebox
 
 import customtkinter as ctk
 
+from gui.componentes.tabela_canvas import TabelaCanvas, Coluna, Texto, Selo, Botao, Botoes
 from gui.componentes.form_widgets import Campo, SecaoFormulario, FeedbackBanner
 from Modulo_05_admin import UsuarioService, DadosUsuario
 from Modulo_06_dados import PerfilEnum
@@ -18,7 +19,10 @@ from Modulo_06_dados import PerfilEnum
 logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    COR_AZUL, COR_AZUL_M, COR_CINZA_E, COR_CINZA_B, COR_BRANCO, COR_VERM, COR_VERDE,
+    ALTURA_TOPBAR, COR_AZUL, COR_AZUL_H, COR_AZUL_M, COR_BRANCO, COR_CINZA_B, COR_CINZA_E,
+    COR_NEUTRO_BG, COR_TEXTO, COR_TEXTO_AUX, COR_TEXTO_SEC, COR_VERDE_BG, COR_VERDE_E,
+    COR_VERDE_EH, COR_VERDE_T, COR_VERM, COR_VERM_H, FONTE_AUX, FONTE_CORPO, FONTE_ROTULO,
+    FONTE_SECAO, FONTE_TITULO, fonte,
 )
 
 _PERFIS_LABEL = {
@@ -28,13 +32,14 @@ _PERFIS_LABEL = {
 }
 _LABEL_PERFIL = {v: k for k, v in _PERFIS_LABEL.items()}
 
+# Larguras mínimas na escala 1,0; as colunas com peso dividem a sobra.
 _COLUNAS = [
-    ("Nome",      200),
-    ("Login",     130),
-    ("Perfil",    110),
-    ("Status",     80),
-    ("Criado em", 100),
-    ("Ações",     160),
+    Coluna("Nome",      180, peso=3),
+    Coluna("Login",     130, peso=2),
+    Coluna("Perfil",    120, peso=1),
+    Coluna("Status",    100, alinhar="center"),
+    Coluna("Criado em", 110, alinhar="center"),
+    Coluna("Ações",     200, alinhar="center"),
 ]
 
 
@@ -52,31 +57,24 @@ class TelaUsuarios(ctk.CTkFrame):
     # ── Construção ────────────────────────────────────────────────────────────
 
     def _construir(self):
-        topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=44, corner_radius=0)
+        topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=ALTURA_TOPBAR, corner_radius=0)
         topbar.pack(fill="x")
         topbar.pack_propagate(False)
         ctk.CTkLabel(topbar, text="Gerenciamento de usuários",
-                     font=ctk.CTkFont(size=13, weight="bold"),
+                     font=fonte(FONTE_TITULO, negrito=True),
                      text_color=COR_AZUL).pack(side="left", padx=16, pady=10)
-        ctk.CTkButton(topbar, text="+ Novo usuário", width=130, height=28,
-                      fg_color=COR_AZUL_M, hover_color="#1a5276",
-                      font=ctk.CTkFont(size=11),
+        ctk.CTkButton(topbar, text="+ Novo usuário", height=34,
+                      fg_color=COR_AZUL_M, text_color=COR_BRANCO, hover_color=COR_AZUL_H,
+                      font=fonte(FONTE_CORPO),
                       command=self._abrir_novo).pack(side="right", padx=16, pady=8)
 
         self._banner = FeedbackBanner(self)
         self._banner.pack(fill="x", padx=16, pady=(8, 0))
 
-        hdr = ctk.CTkFrame(self, fg_color=COR_BRANCO, corner_radius=0,
-                           border_width=1, border_color=COR_CINZA_B)
-        hdr.pack(fill="x", padx=16, pady=(10, 0))
-        for col, (txt, larg) in enumerate(_COLUNAS):
-            ctk.CTkLabel(hdr, text=txt.upper(), text_color="#888780",
-                         font=ctk.CTkFont(size=10, weight="bold"),
-                         width=larg, anchor="w").grid(
-                row=0, column=col, padx=6, pady=6, sticky="w")
-
-        self._scroll = ctk.CTkScrollableFrame(self, fg_color=COR_CINZA_E, corner_radius=0)
-        self._scroll.pack(fill="both", expand=True, padx=16, pady=(0, 8))
+        # Lista desenhada num canvas (TabelaCanvas): seleção de linhas igual
+        # às demais listas; cabeçalho e linhas alinhados por construção.
+        self._tabela = TabelaCanvas(self, _COLUNAS, copiavel=True)
+        self._tabela.pack(fill="both", expand=True, padx=16, pady=(10, 8))
 
     # ── Dados ─────────────────────────────────────────────────────────────────
 
@@ -89,67 +87,33 @@ class TelaUsuarios(ctk.CTkFrame):
             self._banner.erro(f"Erro ao carregar: {exc}")
 
     def _renderizar(self, dados: list[DadosUsuario]):
-        for w in self._scroll.winfo_children():
-            w.destroy()
-
+        self._tabela.limpar()
         if not dados:
-            ctk.CTkLabel(self._scroll, text="Nenhum usuário cadastrado.",
-                         text_color="#888780").pack(pady=24)
+            self._tabela.mostrar_mensagem("Nenhum usuário cadastrado.")
             return
 
         ti_ativos = sum(1 for d in dados if d.perfil == PerfilEnum.ti and d.ativo)
-
-        for i, d in enumerate(dados):
-            bg = COR_BRANCO if i % 2 == 0 else COR_CINZA_E
-            row = ctk.CTkFrame(self._scroll, fg_color=bg, corner_radius=0)
-            row.pack(fill="x")
-
-            valores = [
-                (d.nome[:24],                                      200),
-                (d.login,                                          130),
-                (_PERFIS_LABEL.get(d.perfil, d.perfil.value),     110),
-            ]
-            for col, (val, larg) in enumerate(valores):
-                ctk.CTkLabel(row, text=val, text_color="#3d3d3a",
-                             font=ctk.CTkFont(size=11), width=larg,
-                             anchor="w").grid(row=0, column=col, padx=6, pady=7, sticky="w")
-
-            fg_s, tc_s = ("#EAF3DE", "#27500A") if d.ativo else ("#F1EFE8", "#5F5E5A")
-            ctk.CTkLabel(row, text="Ativo" if d.ativo else "Inativo",
-                         fg_color=fg_s, text_color=tc_s,
-                         font=ctk.CTkFont(size=9, weight="bold"),
-                         corner_radius=6, padx=6, pady=2, width=80).grid(
-                row=0, column=3, padx=6, pady=7)
-
-            ctk.CTkLabel(row, text=d.criado_em, text_color="#888780",
-                         font=ctk.CTkFont(size=11), width=100).grid(
-                row=0, column=4, padx=6, pady=7)
-
-            frame_ac = ctk.CTkFrame(row, fg_color="transparent")
-            frame_ac.grid(row=0, column=5, padx=6, pady=5)
-
+        linhas = []
+        for d in dados:
             uid = d.id
-            ctk.CTkButton(frame_ac, text="Editar", width=60, height=26,
-                          fg_color=COR_BRANCO, text_color="#3d3d3a",
-                          border_width=1, border_color=COR_CINZA_B,
-                          hover_color=COR_CINZA_E, font=ctk.CTkFont(size=11),
-                          command=lambda u=uid: self._abrir_edicao(u),
-                          ).pack(side="left", padx=(0, 4))
-
-            eh_unico_ti = (d.perfil == PerfilEnum.ti and d.ativo and ti_ativos <= 1)
+            acoes = [Botao("Editar", lambda u=uid: self._abrir_edicao(u), cor=COR_TEXTO, hover=COR_CINZA_E)]
             if d.ativo:
-                ctk.CTkButton(frame_ac, text="Desativar", width=78, height=26,
-                              fg_color=COR_VERM, hover_color="#7a1f1f",
-                              text_color="#fff", font=ctk.CTkFont(size=11),
-                              state="disabled" if eh_unico_ti else "normal",
-                              command=lambda u=uid: self._toggle(u, False),
-                              ).pack(side="left")
+                # O único TI ativo não pode ser desativado (o sistema ficaria sem TI).
+                unico_ti = d.perfil == PerfilEnum.ti and ti_ativos <= 1
+                if unico_ti:
+                    acoes.append(Botao("Desativar", lambda: None, ativo=False))
+                else:
+                    acoes.append(Botao("Desativar", lambda u=uid: self._toggle(u, False), cor=COR_BRANCO,
+                                       fundo=COR_VERM, hover=COR_VERM_H, borda=COR_VERM))
             else:
-                ctk.CTkButton(frame_ac, text="Reativar", width=78, height=26,
-                              fg_color=COR_VERDE, hover_color="#0F6E56",
-                              text_color="#fff", font=ctk.CTkFont(size=11),
-                              command=lambda u=uid: self._toggle(u, True),
-                              ).pack(side="left")
+                acoes.append(Botao("Reativar", lambda u=uid: self._toggle(u, True), cor=COR_BRANCO,
+                                   fundo=COR_VERDE_E, hover=COR_VERDE_EH, borda=COR_VERDE_E))
+            linhas.append([
+                Texto(d.nome), Texto(d.login), Texto(_PERFIS_LABEL.get(d.perfil, d.perfil.value)),
+                Selo("Ativo", COR_VERDE_BG, COR_VERDE_T) if d.ativo else Selo("Inativo", COR_NEUTRO_BG, COR_TEXTO_SEC),
+                Texto(d.criado_em), Botoes(acoes),
+            ])
+        self._tabela.adicionar_linhas(linhas)
 
     # ── Painel de edição ──────────────────────────────────────────────────────
 
@@ -221,7 +185,7 @@ class PainelUsuario(ctk.CTkFrame):
     def _construir(self):
         titulo = "Editar usuário" if self._usuario_id else "Novo usuário"
         ctk.CTkLabel(self, text=titulo,
-                     font=ctk.CTkFont(size=14, weight="bold"),
+                     font=fonte(FONTE_SECAO, negrito=True),
                      text_color=COR_AZUL).pack(anchor="w", padx=20, pady=(16, 0))
 
         self._banner = FeedbackBanner(self)
@@ -240,12 +204,12 @@ class PainelUsuario(ctk.CTkFrame):
         self._campo_login.pack(fill="x", padx=14, pady=(0, 4))
 
         ctk.CTkLabel(sec1, text="Perfil *",
-                     font=ctk.CTkFont(size=11, weight="bold"),
-                     text_color="#888780").pack(anchor="w", padx=14)
+                     font=fonte(FONTE_ROTULO, negrito=True),
+                     text_color=COR_TEXTO_AUX).pack(anchor="w", padx=14)
         self._opt_perfil = ctk.CTkOptionMenu(
             sec1, values=list(_LABEL_PERFIL.keys()),
             width=200, height=32, corner_radius=6,
-            fg_color=COR_CINZA_E, button_color=COR_AZUL_M, text_color="#3d3d3a",
+            fg_color=COR_CINZA_E, button_color=COR_AZUL_M, text_color=COR_TEXTO,
             command=self._ao_mudar_perfil,
         )
         self._opt_perfil.set("Técnico")
@@ -258,13 +222,13 @@ class PainelUsuario(ctk.CTkFrame):
         self._chk_patrimonio = ctk.CTkCheckBox(
             sec_patrim, text="Acesso ao módulo de Patrimônio",
             variable=self._var_patrimonio,
-            text_color="#3d3d3a", font=ctk.CTkFont(size=12),
+            text_color=COR_TEXTO, font=fonte(FONTE_CORPO),
         )
         self._chk_patrimonio.pack(anchor="w", padx=14, pady=(0, 4))
 
         self._lbl_nota_patrim = ctk.CTkLabel(
-            sec_patrim, text="", text_color="#888780",
-            font=ctk.CTkFont(size=10), anchor="w")
+            sec_patrim, text="", text_color=COR_TEXTO_AUX,
+            font=fonte(FONTE_AUX), anchor="w")
         self._lbl_nota_patrim.pack(anchor="w", padx=14, pady=(0, 10))
 
         self._ao_mudar_perfil(self._opt_perfil.get())
@@ -274,30 +238,30 @@ class PainelUsuario(ctk.CTkFrame):
 
         aviso = "(deixe em branco para não alterar)" if self._usuario_id else "(obrigatória)"
         ctk.CTkLabel(sec2, text=f"Nova senha {aviso}",
-                     font=ctk.CTkFont(size=11, weight="bold"),
-                     text_color="#888780").pack(anchor="w", padx=14, pady=(4, 0))
+                     font=fonte(FONTE_ROTULO, negrito=True),
+                     text_color=COR_TEXTO_AUX).pack(anchor="w", padx=14, pady=(4, 0))
         self._entry_senha = ctk.CTkEntry(sec2, show="•", height=32, corner_radius=6)
         self._entry_senha.pack(fill="x", padx=14, pady=(2, 4))
 
         ctk.CTkLabel(sec2, text="Confirmar nova senha",
-                     font=ctk.CTkFont(size=11, weight="bold"),
-                     text_color="#888780").pack(anchor="w", padx=14)
+                     font=fonte(FONTE_ROTULO, negrito=True),
+                     text_color=COR_TEXTO_AUX).pack(anchor="w", padx=14)
         self._entry_conf = ctk.CTkEntry(sec2, show="•", height=32, corner_radius=6)
         self._entry_conf.pack(fill="x", padx=14, pady=(2, 4))
 
         ctk.CTkLabel(sec2, text="Mínimo 8 caracteres.",
-                     text_color="#888780", font=ctk.CTkFont(size=10)).pack(
+                     text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX)).pack(
             anchor="w", padx=14, pady=(0, 8))
 
         row_btns = ctk.CTkFrame(self, fg_color="transparent")
         row_btns.pack(anchor="e", padx=20, pady=(0, 16))
         ctk.CTkButton(row_btns, text="Cancelar", width=90, height=32,
-                      fg_color=COR_BRANCO, text_color="#3d3d3a",
+                      fg_color=COR_BRANCO, text_color=COR_TEXTO,
                       border_width=1, border_color=COR_CINZA_B,
                       hover_color=COR_CINZA_E,
                       command=self._on_cancelar).pack(side="left", padx=(0, 8))
         ctk.CTkButton(row_btns, text="Salvar", width=90, height=32,
-                      fg_color=COR_AZUL_M, hover_color="#1a5276",
+                      fg_color=COR_AZUL_M, text_color=COR_BRANCO, hover_color=COR_AZUL_H,
                       command=self._salvar).pack(side="left")
 
     def _ao_mudar_perfil(self, perfil_label: str):

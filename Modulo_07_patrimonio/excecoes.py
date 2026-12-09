@@ -33,6 +33,10 @@ class TomboDuplicadoError(PatrimonioError):
     """
 
 
+class BemEmManutencaoError(PatrimonioError):
+    """Operação não permitida com o bem fora da clínica para manutenção (ex.: transferir)."""
+
+
 class BemBaixadoError(PatrimonioError):
     """
     Operação inválida sobre bem já baixado (RN-12). Cobre edição,

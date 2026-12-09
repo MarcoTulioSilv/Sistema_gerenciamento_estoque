@@ -8,10 +8,9 @@ import tkinter as tk
 from Modulo_02_estoque import EstoqueService
 import logging
 from gui.componentes.tema import (
-    COR_AZUL, COR_AZUL_M, COR_CINZA_B, COR_CINZA_E, COR_ERRO, COR_BRANCO, COR_VERDE,
-    COR_TEXTO, COR_TEXTO_SEC, COR_VERDE_BG, COR_VERDE_T, COR_VERM_BG, COR_VERM,
-    COR_AMBER_BG, COR_AMBER_T, COR_VERM_BORDA,
-    FONTE_SECAO, FONTE_CORPO, FONTE_ROTULO, FONTE_AUX, fonte,
+    COR_AZUL, COR_AZUL_M, COR_CINZA_B, COR_CINZA_E, COR_ERRO, COR_BRANCO, COR_TEXTO,
+    COR_TEXTO_SEC, COR_VERDE_BG, COR_VERDE_T, COR_VERM_BG, COR_VERM, COR_AMBER_BG, COR_AMBER_T,
+    COR_VERM_BORDA, FONTE_SECAO, FONTE_CORPO, FONTE_ROTULO, FONTE_AUX, fonte,
 )
 
 logger= logging.getLogger(__name__)
@@ -502,6 +501,64 @@ class BotoesFormulario(ctk.CTkFrame):
             fg_color= COR_AZUL_M, hover_color="#3d3d3a",
             command= on_salvar,
         ).pack(side="left")
+
+
+def valores_formulario(tela) -> dict[str, str]:
+    """
+    Valores atuais dos campos de texto de uma tela (atributos Campo,
+    CampoBarras, CampoNome, CampoFornecedor, CTkEntry e CTkTextbox). O app
+    tira um retrato ao abrir telas com PROTEGER_FORMULARIO = True e compara
+    antes de voltar (ver SCEApp.voltar).
+    """
+    valores = {}
+    for nome, w in vars(tela).items():
+        try:
+            if isinstance(w, (Campo, CampoBarras, CampoNome, CampoFornecedor)):
+                valores[nome] = (w.get() or "").strip()
+            elif isinstance(w, ctk.CTkTextbox):
+                valores[nome] = w.get("1.0", "end").strip()
+            elif isinstance(w, ctk.CTkEntry):
+                valores[nome] = (w.get() or "").strip()
+        except Exception:
+            continue    # widget já destruído ou sem valor legível
+    return valores
+
+
+def formulario_alterado(inicial: dict[str, str], atual: dict[str, str]) -> bool:
+    """
+    True se algum campo tem conteúdo diferente do retrato inicial. Campo
+    esvaziado não conta: apagar um valor pré-preenchido (ou o formulário ter
+    sido limpo depois de salvar) não é dado a perder.
+    """
+    return any(valor and valor != inicial.get(nome, "") for nome, valor in atual.items())
+
+
+def botao_voltar_se_houver(barra, on_navigate, cor=COR_AZUL, hover=COR_CINZA_E):
+    """
+    Põe "‹ Voltar" à esquerda da barra superior quando a tela foi aberta a
+    partir de outra (ou tem tela-mãe) — telas que também são abertas pelo
+    menu lateral não mostram um Voltar sem destino. Chamar ANTES de empacotar
+    o título. Devolve o botão ou None.
+    """
+    app = barra.winfo_toplevel()
+    if not getattr(app, "pode_voltar", lambda: False)():
+        return None
+    botao = botao_voltar(barra, lambda: on_navigate("voltar"), cor=cor, hover=hover)
+    botao.pack(side="left", padx=(16, 0))
+    return botao
+
+
+def botao_voltar(master, comando, cor=COR_AZUL, hover=COR_CINZA_E) -> ctk.CTkButton:
+    """
+    Botão "‹ Voltar" da barra superior das telas de detalhe. `comando`
+    normalmente é `lambda: on_navigate("voltar")` (o app restaura a tela
+    anterior); Esc e Ctrl+← fazem o mesmo (ver SCEApp._atalho_voltar).
+    """
+    return ctk.CTkButton(
+        master, text="‹ Voltar", width=0, height=34, corner_radius=6,
+        fg_color="transparent", hover_color=hover, text_color=cor,
+        border_width=1, border_color=cor, font=fonte(FONTE_CORPO, negrito=True),
+        command=comando)
 
 
 class SecaoFormulario(ctk.CTkFrame):

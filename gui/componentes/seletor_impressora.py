@@ -12,9 +12,8 @@ from gui.componentes.form_widgets import FeedbackBanner
 logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    ALTURA_OPCAO,
-    COR_BRANCO, COR_CINZA_B, COR_CINZA_E, COR_PETROLEO, COR_PETROLEO_M, COR_TEXTO,
-    COR_TEXTO_AUX, FONTE_AUX, FONTE_CORPO, FONTE_SECAO, fonte,
+    ALTURA_OPCAO, COR_BRANCO, COR_CINZA_B, COR_CINZA_E, COR_PETROLEO, COR_PETROLEO_M,
+    COR_TEXTO, COR_TEXTO_AUX, FONTE_AUX, FONTE_CORPO, FONTE_SECAO, fonte,
 )
 
 

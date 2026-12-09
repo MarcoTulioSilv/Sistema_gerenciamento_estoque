@@ -14,8 +14,7 @@ from Modulo_07_patrimonio import PatrimonioService, DadosManutencao, PatrimonioE
 logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    FONTE_CORPO,
-    COR_BRANCO, COR_CINZA_B, COR_CINZA_E, COR_PETROLEO, COR_PETROLEO_M, COR_TEXTO,
+    FONTE_CORPO, COR_BRANCO, COR_CINZA_B, COR_CINZA_E, COR_PETROLEO, COR_PETROLEO_M, COR_TEXTO,
     COR_TEXTO_AUX, COR_TEXTO_SEC, FONTE_AUX, FONTE_ROTULO, FONTE_SECAO, fonte,
 )
 

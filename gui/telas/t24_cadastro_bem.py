@@ -5,7 +5,7 @@ Tela T-24 — Cadastro e edição de bem patrimonial (MOD-07, RF-25/RF-26).
 import logging
 import customtkinter as ctk
 
-from gui.componentes.form_widgets import Campo, SecaoFormulario, FeedbackBanner
+from gui.componentes.form_widgets import Campo, SecaoFormulario, FeedbackBanner, botao_voltar
 from gui.componentes.seletor_impressora import SeletorImpressora
 from Modulo_07_patrimonio import PatrimonioService, DadosBem, PatrimonioError, SaidaEtiqueta
 
@@ -13,9 +13,8 @@ logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
     COR_PETROLEO, COR_PETROLEO_M, COR_PETROLEO_T, COR_PETROLEO_BG, COR_PETROLEO_BORDA,
-    COR_PETROLEO_L, COR_CINZA_E, COR_CINZA_B, COR_BRANCO,
-    COR_TEXTO, COR_TEXTO_SEC, COR_TEXTO_AUX,
-    FONTE_TITULO, FONTE_SECAO, FONTE_CORPO, FONTE_ROTULO, FONTE_AUX,
+    COR_PETROLEO_L, COR_CINZA_E, COR_CINZA_B, COR_BRANCO, COR_TEXTO, COR_TEXTO_SEC,
+    COR_TEXTO_AUX, FONTE_TITULO, FONTE_SECAO, FONTE_CORPO, FONTE_ROTULO, FONTE_AUX,
     ALTURA_TOPBAR, ALTURA_CONTROLE, fonte,
 )
 
@@ -32,11 +31,13 @@ class TelaCadastroBem(ctk.CTkFrame):
         self._localizacoes = []
         self._painel_impressora = None
         self._bem_id_para_imprimir = None
+        self._valores_iniciais = None
         self._construir()
         if self._bem_id:
             self._preencher_bem(self._bem_id)
         else:
             self._carregar_preview_tombo()
+        self._valores_iniciais = self._valores_formulario()
 
     # ── Construção ────────────────────────────────────────────────────────────
 
@@ -46,6 +47,8 @@ class TelaCadastroBem(ctk.CTkFrame):
         self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=ALTURA_TOPBAR, corner_radius=0)
         self._topbar.pack(fill="x")
         self._topbar.pack_propagate(False)
+        botao_voltar(self._topbar, lambda: self._on_navigate("voltar"),
+                     cor=COR_PETROLEO, hover=COR_PETROLEO_L).pack(side="left", padx=(16, 0))
         ctk.CTkLabel(self._topbar, text=titulo, font=fonte(FONTE_TITULO, negrito=True),
                      text_color=COR_PETROLEO).pack(side="left", padx=16)
         ctk.CTkLabel(self._topbar, text="Patrimônio › Bens › " + ("Editar" if self._bem_id else "Novo"),
@@ -137,7 +140,7 @@ class TelaCadastroBem(ctk.CTkFrame):
                       fg_color=COR_BRANCO, text_color=COR_TEXTO, font=fonte(FONTE_CORPO),
                       border_width=1, border_color=COR_CINZA_B,
                       hover_color=COR_CINZA_E,
-                      command=lambda: self._on_navigate("bens_patrimoniais")).pack(side="left")
+                      command=lambda: self._on_navigate("voltar", "bens_patrimoniais")).pack(side="left")
 
         direita = ctk.CTkFrame(rodape, fg_color="transparent")
         direita.pack(side="right")
@@ -154,6 +157,22 @@ class TelaCadastroBem(ctk.CTkFrame):
                       command=self._salvar).pack(side="left")
 
     # ── Dados ─────────────────────────────────────────────────────────────────
+
+    def _valores_formulario(self) -> tuple:
+        return (self._descricao.get(), self._marca_modelo.get(), self._data_aquisicao.get(),
+                self._valor_aquisicao.get(), self._nota_fiscal.get(),
+                self._observacao.get("1.0", "end").strip(), self._opt_localizacao.get())
+
+    def tem_alteracoes(self) -> bool:
+        """True se há dados digitados e ainda não salvos (o app pergunta antes de voltar)."""
+        return self._valores_iniciais is not None and self._valores_formulario() != self._valores_iniciais
+
+    def tratar_escape(self) -> bool:
+        """Esc fecha o seletor de impressora (mesmo efeito de Cancelar nele)."""
+        if self._painel_impressora is not None:
+            self._ao_cancelar_impressao()
+            return True
+        return False
 
     def _carregar_preview_tombo(self):
         try:
@@ -249,7 +268,7 @@ class TelaCadastroBem(ctk.CTkFrame):
             else:
                 bem = self._servico.cadastrar_bem(dados, usuario_id=self._usuario.id)
                 self._banner.sucesso(f"Bem {bem.tombo} cadastrado com sucesso.")
-            self._on_navigate("bens_patrimoniais")
+            self._on_navigate("concluir", "bens_patrimoniais")
         except PatrimonioError as exc:
             self._banner.erro(str(exc))
         except Exception as exc:
@@ -291,7 +310,7 @@ class TelaCadastroBem(ctk.CTkFrame):
         if self._painel_impressora:
             self._painel_impressora.destroy()
             self._painel_impressora = None
-        self._on_navigate("bens_patrimoniais")
+        self._on_navigate("concluir", "bens_patrimoniais")
 
     def _ao_confirmar_impressora(self, nome_impressora: str):
         if self._painel_impressora:
@@ -307,7 +326,7 @@ class TelaCadastroBem(ctk.CTkFrame):
         except Exception as exc:
             logger.error("Erro ao imprimir etiqueta: %s", exc)
             self._banner.erro(f"Bem salvo, mas falhou ao imprimir: {exc}")
-        self._on_navigate("bens_patrimoniais")
+        self._on_navigate("concluir", "bens_patrimoniais")
 
     def limpar_memoria(self):
         """Chamado pelo app.py ao sair da tela — fecha painéis flutuantes abertos."""

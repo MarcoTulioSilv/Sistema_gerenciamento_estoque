@@ -122,6 +122,13 @@ class TelaLocalizacoes(ctk.CTkFrame):
             self._painel_edicao.destroy()
             self._painel_edicao = None
 
+    def tratar_escape(self) -> bool:
+        """Esc fecha o painel de edição, se aberto; devolve True se tratou."""
+        if self._painel_edicao is not None:
+            self._fechar_form()
+            return True
+        return False
+
     def _ao_salvar(self, msg: str):
         self._fechar_form()
         self._banner.sucesso(msg)

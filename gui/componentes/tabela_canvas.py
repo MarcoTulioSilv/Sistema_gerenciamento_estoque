@@ -44,7 +44,7 @@ from customtkinter import ThemeManager
 
 from gui.componentes.tema import (
     COR_BRANCO, COR_CINZA_B, COR_CINZA_E, COR_PETROLEO, COR_PETROLEO_L, COR_PETROLEO_T,
-    COR_TEXTO, COR_TEXTO_AUX, FONTE_CORPO, FONTE_ROTULO, FONTE_MONO,
+    COR_TEXTO, COR_TEXTO_AUX, COR_TEXTO_DESAB, FONTE_CORPO, FONTE_ROTULO, FONTE_MONO,
 )
 
 # Medidas na escala 1,0
@@ -109,6 +109,7 @@ class Botao:
     fundo: str = COR_BRANCO
     hover: str = COR_PETROLEO_L
     borda: str = COR_CINZA_B
+    ativo: bool = True          # False: desenhado esmaecido, sem clique
 
 
 @dataclass
@@ -128,7 +129,7 @@ class TabelaCanvas(ctk.CTkFrame):
 
     def __init__(self, master, colunas: list[Coluna], fundo: str = COR_BRANCO,
                  zebra: str = COR_CINZA_E, marcador_cabecalho: Callable[[bool], None] | None = None,
-                 **kwargs):
+                 copiavel: bool = False, **kwargs):
         kwargs.setdefault("border_width", 1)
         kwargs.setdefault("border_color", COR_CINZA_B)
         kwargs.setdefault("corner_radius", 0)
@@ -147,6 +148,7 @@ class TabelaCanvas(ctk.CTkFrame):
         self._timer = None
         self._ultimo_layout = None
         self._seq = 0
+        self._rolagem_pendente: float | None = None
         self._meta: dict[int, dict] = {}   # item de texto -> dados para auditoria
 
         borda = kwargs["border_width"]
@@ -165,6 +167,10 @@ class TabelaCanvas(ctk.CTkFrame):
         self.grid_columnconfigure(0, weight=1)
 
         self._corpo.bind("<Configure>", lambda e: self._agendar_layout())
+        if copiavel:
+            # Substitui a seleção de texto que as células CTkEntry somente-
+            # leitura davam (ex.: copiar EAN): duplo clique copia a célula.
+            self._corpo.bind("<Double-Button-1>", self._copiar_celula)
         self._corpo.bind("<Enter>", self._ativar_roda)
         self._corpo.bind("<Leave>", self._desativar_roda)
 
@@ -200,6 +206,22 @@ class TabelaCanvas(ctk.CTkFrame):
 
     def fracao_final_visivel(self) -> float:
         return self._corpo.yview()[1]
+
+    def posicao_rolagem(self) -> float:
+        """Topo visível como fração (0..1) do conteúdo — para restaurar ao voltar."""
+        return self._corpo.yview()[0]
+
+    def rolar_para(self, fracao: float):
+        """Rola para a fração dada; se o layout ainda não ocorreu, aplica ao terminar."""
+        self._rolagem_pendente = fracao
+        self.after_idle(self._aplicar_rolagem_pendente)
+
+    def _aplicar_rolagem_pendente(self):
+        if self._rolagem_pendente is None or not self._larguras_validas() or self._timer is not None:
+            return   # o _layout aplica quando terminar
+        self._corpo.update_idletasks()
+        self._corpo.yview_moveto(self._rolagem_pendente)
+        self._rolagem_pendente = None
 
     def definir_marcador_cabecalho(self, marcado: bool):
         self._marcado_cab = marcado
@@ -256,7 +278,13 @@ class TabelaCanvas(ctk.CTkFrame):
         if chave == self._ultimo_layout and self._larguras_validas():
             return False
         self._ultimo_layout = chave
-        minimos = [c.minimo * escala for c in self._colunas]
+        # A coluna nunca fica mais estreita que a maior palavra do título (em
+        # negrito, maiúsculas): o texto do canvas quebraria no meio dela.
+        fonte_cab = self._fonte(FONTE_ROTULO, negrito=True)
+        pad = 2 * self._esc(_PAD_X) + 2
+        minimos = [max(c.minimo * escala,
+                       max((fonte_cab.measure(p) for p in c.titulo.upper().split()), default=0) + pad)
+                   for c in self._colunas]
         sobra = max(0.0, disponivel - sum(minimos))
         soma_pesos = sum(c.peso for c in self._colunas) or 1
         self._larguras = [int(m + (sobra * c.peso / soma_pesos if c.peso else 0))
@@ -276,6 +304,7 @@ class TabelaCanvas(ctk.CTkFrame):
         if self._mensagem:
             self._desenhar_mensagem()
         self._atualizar_regiao()
+        self._aplicar_rolagem_pendente()
 
     def _atualizar_regiao(self):
         largura = sum(self._larguras)
@@ -415,16 +444,20 @@ class TabelaCanvas(ctk.CTkFrame):
             rect = _retangulo_arredondado(c, x, topo, x + lb, topo + alvo, self._esc(_RAIO),
                                           fill=botao.fundo, outline=botao.borda, width=1,
                                           tags=(*tags, tag_b))
+            cor = botao.cor if botao.ativo else COR_TEXTO_DESAB
             texto = c.create_text(x + lb / 2, topo + (alvo - altura_texto) / 2, text=botao.texto,
-                                  font=fonte, fill=botao.cor, anchor="n", tags=(*tags, tag_b))
-            self._meta[texto] = {"tipo": "botao", "texto": botao.texto, "fonte": fonte,
-                                 "cor": botao.cor, "fundo": botao.fundo, "rect": rect}
+                                  font=fonte, fill=cor, anchor="n", tags=(*tags, tag_b))
+            self._meta[texto] = {"tipo": "botao" if botao.ativo else "desabilitado",
+                                 "texto": botao.texto, "fonte": fonte,
+                                 "cor": cor, "fundo": botao.fundo, "rect": rect}
+            x += lb + espaco
+            if not botao.ativo:
+                continue
             c.tag_bind(tag_b, "<Button-1>", lambda e, b=botao: b.comando())
             c.tag_bind(tag_b, "<Enter>", lambda e, r=rect, b=botao: (
                 c.itemconfigure(r, fill=b.hover), c.configure(cursor="hand2")))
             c.tag_bind(tag_b, "<Leave>", lambda e, r=rect, b=botao: (
                 c.itemconfigure(r, fill=b.fundo), c.configure(cursor="")))
-            x += lb + espaco
 
     def _desenhar_glifo(self, canvas, x0, larg, topo, marcado, ao_clicar, tags=()):
         """
@@ -476,6 +509,32 @@ class TabelaCanvas(ctk.CTkFrame):
     def _alternar_marcador(self, celula: Marcador, valor: bool):
         celula.marcado = valor
         celula.ao_alternar(valor)
+
+    # ── Copiar (duplo clique) ──────────────────────────────────────────────
+
+    def _copiar_celula(self, e):
+        c = self._corpo
+        x, y = c.canvasx(e.x), c.canvasy(e.y)
+        for item in reversed(c.find_overlapping(x, y, x, y)):
+            meta = self._meta.get(item)
+            if meta and meta["tipo"] == "texto" and meta["texto"] not in ("", "—", "-"):
+                self.clipboard_clear()
+                self.clipboard_append(meta["texto"])
+                self._mostrar_aviso(x, y, "Copiado")
+                return
+
+    def _mostrar_aviso(self, x, y, texto):
+        c = self._corpo
+        c.delete("aviso")
+        fonte = self._fonte(FONTE_ROTULO, negrito=True)
+        t = c.create_text(x, y - self._esc(14), text=texto, font=fonte, fill=COR_BRANCO,
+                          anchor="s", tags=("aviso",))
+        x1, y1, x2, y2 = c.bbox(t)
+        r = _retangulo_arredondado(c, x1 - 8, y1 - 3, x2 + 8, y2 + 3, self._esc(_RAIO),
+                                   fill=COR_TEXTO, width=0,
+                                   tags=("aviso",))
+        c.tag_raise(t, r)
+        self.after(1200, lambda: c.delete("aviso") if c.winfo_exists() else None)
 
     # ── Roda do mouse (só com o cursor sobre a lista) ──────────────────────
 

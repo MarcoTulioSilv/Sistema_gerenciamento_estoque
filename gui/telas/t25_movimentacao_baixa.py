@@ -12,7 +12,7 @@ from tkinter import filedialog
 import customtkinter as ctk
 
 from fuso_horario import formatar
-from gui.componentes.form_widgets import Campo, FeedbackBanner
+from gui.componentes.form_widgets import Campo, FeedbackBanner, botao_voltar
 from Modulo_07_patrimonio import (
     PatrimonioService, DadosBem, DadosBaixa, PatrimonioError,
     AnexoObrigatorioError, AnexoInvalidoError, AnexoExcedidoError,
@@ -22,11 +22,10 @@ from gui.telas.t29_historico_manutencao import PainelHistoricoManutencao
 logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    FONTE_TITULO,
-    ALTURA_TOPBAR, COR_AMBER_BG, COR_AMBER_T, COR_BRANCO, COR_CINZA_B, COR_CINZA_E,
-    COR_NEUTRO_BG, COR_PETROLEO, COR_PETROLEO_L, COR_PETROLEO_M, COR_TEXTO, COR_TEXTO_AUX,
-    COR_TEXTO_SEC, COR_VERDE_BG, COR_VERDE_T, COR_VERM, COR_VERM_BG, COR_VERM_BORDA_SUAVE,
-    COR_VERM_H, FONTE_AUX, FONTE_CORPO, FONTE_ROTULO, FONTE_SECAO, fonte,
+    FONTE_TITULO, ALTURA_TOPBAR, COR_AMBER_BG, COR_AMBER_T, COR_BRANCO, COR_CINZA_B,
+    COR_CINZA_E, COR_NEUTRO_BG, COR_PETROLEO, COR_PETROLEO_L, COR_PETROLEO_M, COR_TEXTO,
+    COR_TEXTO_AUX, COR_TEXTO_SEC, COR_VERDE_BG, COR_VERDE_T, COR_VERM, COR_VERM_BG,
+    COR_VERM_BORDA_SUAVE, COR_VERM_H, FONTE_AUX, FONTE_CORPO, FONTE_ROTULO, FONTE_SECAO, fonte,
 )
 
 _SITUACAO_LABEL = {"ativo": "Ativo", "em_apuracao": "Em apuração", "baixado": "Baixado"}
@@ -62,6 +61,7 @@ class TelaMovimentacaoBaixa(ctk.CTkFrame):
         self._anexo_nome: str | None = None
         self._card_baixa_info = None
         self._painel_manutencao = None
+        self._valores_iniciais = None
         self._construir()
         self._carregar()
 
@@ -71,6 +71,8 @@ class TelaMovimentacaoBaixa(ctk.CTkFrame):
         self._topbar = ctk.CTkFrame(self, fg_color=COR_BRANCO, height=ALTURA_TOPBAR, corner_radius=0)
         self._topbar.pack(fill="x")
         self._topbar.pack_propagate(False)
+        botao_voltar(self._topbar, lambda: self._on_navigate("voltar"),
+                     cor=COR_PETROLEO, hover=COR_PETROLEO_L).pack(side="left", padx=(16, 0))
         self._lbl_titulo = ctk.CTkLabel(self._topbar, text="Movimentar bem",
                                         font=fonte(FONTE_TITULO, negrito=True),
                                         text_color=COR_PETROLEO)
@@ -336,6 +338,7 @@ class TelaMovimentacaoBaixa(ctk.CTkFrame):
             self._frame_editar.pack_forget()
             self._lbl_baixado.pack(anchor="w", pady=(0, 12))
             self._mostrar_info_baixa()
+            self._valores_iniciais = self._valores_formulario()
             return
 
         # Combo de destino: todas as localizações, exceto a atual.
@@ -346,17 +349,41 @@ class TelaMovimentacaoBaixa(ctk.CTkFrame):
         self._lbl_localizacao_atual.configure(
             text=self._bem.localizacao.nome_completo if self._bem.localizacao else "—")
 
+        # Preenche SEMPRE (inclusive vazio): _carregar roda de novo depois de
+        # cada ação, e inserir sem apagar duplicava a observação a cada edição;
+        # o motivo da transferência também ficava no campo depois de gravar.
+        self._txt_motivo_transf.delete("1.0", "end")
         self._campo_descricao.set(self._bem.descricao)
-        if self._bem.marca_modelo:
-            self._campo_marca.set(self._bem.marca_modelo)
-        if self._bem.data_aquisicao:
-            self._campo_data_aq.set(self._bem.data_aquisicao.strftime("%d/%m/%Y"))
-        if self._bem.valor_aquisicao is not None:
-            self._campo_valor.set(str(self._bem.valor_aquisicao))
-        if self._bem.nota_fiscal:
-            self._campo_nf.set(self._bem.nota_fiscal)
+        self._campo_marca.set(self._bem.marca_modelo or "")
+        self._campo_data_aq.set(self._bem.data_aquisicao.strftime("%d/%m/%Y")
+                                if self._bem.data_aquisicao else "")
+        self._campo_valor.set(str(self._bem.valor_aquisicao) if self._bem.valor_aquisicao is not None else "")
+        self._campo_nf.set(self._bem.nota_fiscal or "")
+        self._txt_observacao.delete("1.0", "end")
         if self._bem.observacao:
             self._txt_observacao.insert("1.0", self._bem.observacao)
+        self._valores_iniciais = self._valores_formulario()
+
+    def _valores_formulario(self) -> tuple:
+        valores = [self._txt_motivo_transf.get("1.0", "end").strip(),
+                   self._campo_descricao.get(), self._campo_marca.get(), self._campo_data_aq.get(),
+                   self._campo_valor.get(), self._campo_nf.get(),
+                   self._txt_observacao.get("1.0", "end").strip()]
+        if self._frame_baixar:
+            valores += [self._campo_data_baixa.get(), self._campo_documento.get(),
+                        self._campo_mtr.get(), self._campo_laudo.get(), self._anexo_nome or ""]
+        return tuple(valores)
+
+    def tem_alteracoes(self) -> bool:
+        """True se há dados digitados e ainda não gravados (o app pergunta antes de voltar)."""
+        return self._valores_iniciais is not None and self._valores_formulario() != self._valores_iniciais
+
+    def tratar_escape(self) -> bool:
+        """Esc fecha o painel de histórico de manutenção, se aberto."""
+        if self._painel_manutencao is not None:
+            self._fechar_historico_manutencao()
+            return True
+        return False
 
     def _preencher_resumo(self):
         bem = self._bem

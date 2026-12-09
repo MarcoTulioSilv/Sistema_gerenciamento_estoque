@@ -471,6 +471,49 @@ class TelaBensPatrimoniais(ctk.CTkFrame):
             return
         self._banner.sucesso("Pré-visualização aberta no visualizador padrão do Windows.")
 
+    # ── Navegação (voltar do detalhe do bem) ──────────────────────────────────
+
+    def capturar_estado(self) -> dict:
+        """Chamado pelo app ao abrir um bem: o que é preciso para voltar igual."""
+        return {
+            "busca": self._entry_busca.get(),
+            "localizacao": self._opt_localizacao.get(),
+            "situacao": self._opt_situacao.get(),
+            "manutencao": self._opt_manutencao.get(),
+            "etiqueta": self._opt_etiqueta.get(),
+            "modelo": self._opt_modelo.get(),
+            "paginas": self._pagina_atual,
+            "rolagem": self._tabela.posicao_rolagem(),
+            "selecionados": set(self._selecionados),
+        }
+
+    def restaurar_estado(self, estado: dict):
+        """Reaplica filtros, seleção, páginas carregadas e posição da rolagem."""
+        self._entry_busca.delete(0, "end")
+        self._entry_busca.insert(0, estado["busca"])
+        # Um valor que deixou de existir (localização desativada) cai no padrão.
+        for opcao, chave in ((self._opt_localizacao, "localizacao"), (self._opt_situacao, "situacao"),
+                             (self._opt_manutencao, "manutencao"), (self._opt_etiqueta, "etiqueta"),
+                             (self._opt_modelo, "modelo")):
+            if estado[chave] in opcao.cget("values"):
+                opcao.set(estado[chave])
+
+        existentes = {bem.id for bem, _ in (self._bens or [])}
+        self._selecionados = {b for b in estado["selecionados"] if b in existentes}
+        self._filtrar()
+        while (self._pagina_atual < estado["paginas"]
+               and self._pagina_atual * self._itens_por_pagina < len(self._lista_filtrada_atual)):
+            self._renderizar_proxima_pagina()
+        self._atualizar_barra_selecao()
+        self._tabela.rolar_para(estado["rolagem"])
+
+    def tratar_escape(self) -> bool:
+        """Esc fecha o seletor de impressora, se aberto; devolve True se tratou."""
+        if self._painel_impressora is not None:
+            self._fechar_seletor_impressora()
+            return True
+        return False
+
     def limpar_memoria(self):
         """Chamado pelo app.py ao sair da tela para esvaziar a RAM."""
         if self._painel_impressora is not None:

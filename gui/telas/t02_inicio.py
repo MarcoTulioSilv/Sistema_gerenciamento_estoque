@@ -11,11 +11,29 @@ from Modulo_02_estoque import EstoqueService
 
 logger= logging.getLogger(__name__)
 
+from gui.componentes.popup_lista import PopupLista
+from gui.componentes.tabela_canvas import Coluna, Texto
 from gui.componentes.tema import (
-    ALTURA_TOPBAR, COR_AMBER, COR_AZUL, COR_BRANCO, COR_CINZA_B, COR_CINZA_E, COR_TEXTO,
-    COR_TEXTO_AUX, COR_VERDE, COR_VERM, COR_VERM_BG, COR_VERM_BORDA, COR_VERM_H, FONTE_AUX,
-    FONTE_CORPO, FONTE_DESTAQUE, FONTE_ROTULO, FONTE_SECAO, FONTE_TITULO, fonte,
+    ALTURA_TOPBAR, COR_AMBER, COR_AMBER_T, COR_AZUL, COR_BRANCO, COR_CINZA_B, COR_CINZA_E,
+    COR_TEXTO_AUX, COR_VERM, COR_VERM_BG, COR_VERM_BORDA, COR_VERM_H, FONTE_AUX,
+    FONTE_CORPO, FONTE_DESTAQUE, FONTE_ROTULO, FONTE_TITULO, fonte,
 )
+
+# Colunas dos pop-ups dos cards (escala 1,0). A soma das mínimas cabe na
+# largura mínima do PopupLista; as com peso dividem a sobra e quebram o texto.
+_COLUNAS_VENCIDOS = [
+    Coluna("Produto",    130, peso=4),
+    Coluna("Lote",        70, peso=1),
+    Coluna("Centro",      90),
+    Coluna("Qtd",         56, alinhar="center"),
+    Coluna("Vencimento", 100, alinhar="center"),
+    Coluna("Vencido há",  90, alinhar="center"),
+]
+_COLUNAS_ESTOQUE_BAIXO = [
+    Coluna("Produto",        200, peso=1),
+    Coluna("Saldo",           80, alinhar="center"),
+    Coluna("Estoque mínimo", 120, alinhar="center"),
+]
 
 def _consultar_kpis()->dict:
     """
@@ -29,7 +47,8 @@ def _consultar_kpis()->dict:
         "lotes_vencendo_15": 0,
         "estoque_baixo":    0,
         "mov_hoje":         0,
-        "nomes_vencidos":   [],
+        "lista_vencidos":   [],   # SituacaoLoteDTO — pop-up do card "Lotes vencidos"
+        "lista_estoque_baixo": [],  # linhas da vw_saldo_produtos — pop-up do card
         "nomes_vencendo_15":[],
     }
 
@@ -39,21 +58,24 @@ def _consultar_kpis()->dict:
         produtos_view = EstoqueService.listar_view_produtos()
         kpis["produtos_ativos"] = sum(1 for p in produtos_view if p.ativo)
 
-        # Estoque abaixo do mínimo — mesma regra do Dashboard (T-22)
-        kpis["estoque_baixo"] = len(EstoqueService.filtrar_abaixo_minimo(produtos_view))
+        # Estoque abaixo do mínimo — o mesmo cálculo do card do Dashboard
+        # (T-22); a lista alimenta o pop-up do card, sem nova consulta.
+        kpis["lista_estoque_baixo"] = EstoqueService.filtrar_abaixo_minimo(produtos_view)
+        kpis["estoque_baixo"] = len(kpis["lista_estoque_baixo"])
 
         # Lotes vencidos / vencendo em até 15 dias — só de produtos ativos,
         # como no Dashboard (T-22)
         for l in EstoqueService.listar_situacao_lotes(apenas_produtos_ativos=True):
             if l.data_vencimento is None:
                 continue
-            detalhe = f"• {l.produto_nome} (Lote: {l.num_lote}) - Vence em: {l.data_vencimento.strftime('%d/%m/%Y')}"
             if l.situacao == "vencido":
                 kpis["lotes_vencidos"] += 1
-                kpis["nomes_vencidos"].append(detalhe)
+                kpis["lista_vencidos"].append(l)
             elif l.situacao in ("vence_7d", "vence_15d"):
                 kpis["lotes_vencendo_15"] += 1
-                kpis["nomes_vencendo_15"].append(detalhe)
+                kpis["nomes_vencendo_15"].append(
+                    f"• {l.produto_nome} (Lote: {l.num_lote}) - Vence em: "
+                    f"{l.data_vencimento.strftime('%d/%m/%Y')}")
 
         # Movimentações do dia
         inicio_hoje= datetime.combine(hoje,datetime.min.time())
@@ -67,11 +89,19 @@ class TelaInicio(ctk.CTkFrame):
 
     REFRESH_MS=120_000 # atualiza KPIs a cada 2 minutos
 
+    # Cards que abrem um pop-up com a lista ao clicar -> método que abre.
+    _ABRIR_CARD = {
+        "lotes_vencidos": "_mostrar_detalhes_vencidos",
+        "estoque_baixo":  "_mostrar_estoque_baixo",
+    }
+
     def __init__(self,master,usuario, on_navigate=None):
         super().__init__(master,fg_color=COR_CINZA_E,corner_radius=0)
         self._usuario = usuario
         self._timer   = None
         self._on_navigate = on_navigate
+        self._lista_vencidos = []        # preenchidas por _atualizar()
+        self._lista_estoque_baixo = []
         self._construir()
         self._atualizar()
     
@@ -95,13 +125,7 @@ class TelaInicio(ctk.CTkFrame):
             font=fonte(FONTE_CORPO), wraplength=800,justify="left"
         )
         self._lbl_banner.pack(side="left",padx=14,pady=8)
-        self._btn_detalhes=ctk.CTkButton(
-            self._banner,text="Ver Detalhes", width=110, height=31,
-            fg_color=COR_VERM,text_color=COR_BRANCO,
-            hover_color=COR_VERDE,font= fonte(FONTE_CORPO, negrito=True),
-            command= self._mostrar_detalhes_vencidos
-        )
-        self._btn_detalhes.pack(side="right", padx=10)
+        # Sem botão: a lista dos vencidos abre pelo card "Lotes vencidos".
 
         #Grid de KPIs cards
         self._frame_kpis= ctk.CTkFrame(self, fg_color="transparent")
@@ -130,6 +154,8 @@ class TelaInicio(ctk.CTkFrame):
             ctk.CTkLabel(card,text=sub,text_color=COR_TEXTO_AUX,
                          font=fonte(FONTE_AUX)).pack(anchor="w",padx=14,pady=(0,12))
             self._cards[chave]=lbl_val
+            if chave in self._ABRIR_CARD:
+                self._tornar_clicavel(card, cor, getattr(self, self._ABRIR_CARD[chave]))
 
         #Tabela vencimentos próximos
         frame_tab= ctk.CTkFrame(self,fg_color=COR_BRANCO,corner_radius=8,
@@ -144,23 +170,40 @@ class TelaInicio(ctk.CTkFrame):
         )
         self._lbl_tabela_15.pack(anchor="w",padx=14,pady=(0,12))
 
+    def _tornar_clicavel(self, card: ctk.CTkFrame, cor_destaque: str, ao_clicar):
+        """
+        Card que abre a lista do indicador num pop-up. Cursor de mão e
+        contorno na cor do indicador mostram que é clicável.
+        """
+        card.configure(cursor="hand2")   # os filhos herdam o cursor do frame
+
+        def realcar(_e=None):
+            card.configure(border_color=cor_destaque)
+
+        def apagar(e):
+            # Passar do card para um rótulo dentro dele também gera <Leave>:
+            # só apaga quando o ponteiro saiu de fato do card.
+            dentro = card.winfo_containing(e.x_root, e.y_root)
+            if dentro is not None and str(dentro).startswith(str(card)):
+                return
+            card.configure(border_color=COR_CINZA_B)
+
+        # Só o card e seus rótulos: CTkFrame.bind já liga o canvas interno do
+        # frame (também listado em winfo_children) — ligá-lo de novo abriria
+        # o pop-up duas vezes por clique.
+        rotulos = [w for w in card.winfo_children() if isinstance(w, ctk.CTkLabel)]
+        for w in (card, *rotulos):
+            w.bind("<Button-1>", lambda _e: ao_clicar())
+            w.bind("<Enter>", realcar)
+            w.bind("<Leave>", apagar)
+
     def _abrir_baixa_vencidos(self):
-        """Busca os lotes vencidos de forma estruturada e os envia para a tela de retirada"""
-        lotes_vencidos_raw = []
-
-        try:
-            # Mesma população do banner de vencidos (só produtos ativos).
-            for l in EstoqueService.listar_situacao_lotes(apenas_produtos_ativos=True):
-                if l.situacao == "vencido":
-                    lotes_vencidos_raw.append({
-                        "ean": l.produto_ean,
-                        "lote": l.num_lote,
-                        "quantidade": l.quantidade_atual,
-                        "nome": l.produto_nome,
-                    })
-        except Exception as exc:
-            logger.error("Erro ao buscar lotes vencidos para a fila de baixa: %s", exc)
-
+        """Envia para a tela de retirada os mesmos lotes vencidos listados no pop-up."""
+        lotes_vencidos_raw = [
+            {"ean": l.produto_ean, "lote": l.num_lote,
+             "quantidade": l.quantidade_atual, "nome": l.produto_nome}
+            for l in (self._lista_vencidos or [])
+        ]
         # Encaminha o destino junto com a lista estruturada de lotes no argumento extra
         self._on_navigate("baixa_vencido", lotes_vencidos_raw)
     
@@ -176,10 +219,12 @@ class TelaInicio(ctk.CTkFrame):
         for chave, lbl in self._cards.items():
             lbl.configure(text=str(kpis.get(chave,"—")))
         
-        # Banner de vencidos
+        # Listas dos pop-ups dos cards (as mesmas que geram as contagens)
         n_venc= kpis.get("lotes_vencidos",0)
-        self._lista_vencidos=kpis.get("nomes_vencidos",[])
+        self._lista_vencidos=kpis.get("lista_vencidos",[])
+        self._lista_estoque_baixo=kpis.get("lista_estoque_baixo",[])
 
+        # Banner de vencidos
         if n_venc>0:
             self._lbl_banner.configure(
                 text=f"ATENÇÂO {n_venc} lote(s) vencidos(s) com saldo em estoque\n", 
@@ -202,63 +247,37 @@ class TelaInicio(ctk.CTkFrame):
         self._timer=self.after(self.REFRESH_MS,self._atualizar)
     
     def _mostrar_detalhes_vencidos(self):
-        """Abre uma janela customizada com os detalhes dos lotes vencidos e opção de baixa"""
-        if not hasattr(self, '_lista_vencidos') or not self._lista_vencidos:
-            return
+        """Pop-up (card "Lotes vencidos") com os lotes vencidos e a opção de dar baixa."""
+        hoje = date.today()
+        linhas = [
+            [Texto(l.produto_nome), Texto(l.num_lote or "S/L"),
+             Texto(l.centro_alocacao.value.capitalize()), Texto(str(l.quantidade_atual)),
+             Texto(l.data_vencimento.strftime("%d/%m/%Y")),
+             Texto(f"{(hoje - l.data_vencimento).days} dia(s)")]
+            for l in (self._lista_vencidos or [])
+        ]
+        PopupLista(
+            self, "Lotes vencidos", COR_VERM, _COLUNAS_VENCIDOS, linhas,
+            texto="Os seguintes lotes já passaram da data de validade:",
+            rodape="Favor realizar a retirada de estoque.",
+            vazio="Nenhum lote vencido com saldo em estoque.",
+            acoes=[("Dar baixa", COR_VERM, COR_VERM_H, self._abrir_baixa_vencidos)],
+            largura_ideal=820,
+        )
 
-        detalhes = "\n".join(self._lista_vencidos)
-        
-        # 1. Cria a janela customizada (Toplevel)
-        popup = ctk.CTkToplevel(self)
-        popup.title("Atenção - Lotes Vencidos")
-        popup.geometry("550x400")
-        popup.transient(self) # Mantém a janela sempre à frente da principal
-        popup.grab_set()      # Torna a janela modal (bloqueia cliques fora dela)
-        
-        # 2. Título interno
-        ctk.CTkLabel(
-            popup, 
-            text="Os seguintes lotes já passaram da data de validade:", 
-            font=fonte(FONTE_SECAO, negrito=True),
-            text_color=COR_VERM # COR_VERM
-        ).pack(pady=(20, 10), padx=20, anchor="w")
-        
-        # 3. Caixa de texto com scroll (melhor para listas extensas)
-        txt_box = ctk.CTkTextbox(popup, width=510, height=200, fg_color=COR_CINZA_E)
-        txt_box.pack(pady=10, padx=20, fill="both", expand=True)
-        txt_box.insert("1.0", f"{detalhes}\n\nFavor realizar a retirada de estoque.")
-        txt_box.configure(state="disabled") # Bloqueia edição pelo usuário
-        
-        # 4. Frame para organizar os botões no rodapé
-        frame_botoes = ctk.CTkFrame(popup, fg_color="transparent")
-        frame_botoes.pack(pady=20, fill="x", side="bottom")
-        
-        # Botão Fechar (Cancela a ação)
-        ctk.CTkButton(
-            frame_botoes, 
-            text="Fechar", 
-            width=100, height=32,
-            fg_color="transparent", 
-            border_width=1,
-            text_color=COR_TEXTO,
-            command=popup.destroy
-        ).pack(side="right", padx=20)
-        
-        # Função auxiliar: fecha o popup e chama a sua função original
-        def _acao_dar_baixa():
-            popup.destroy()
-            self._abrir_baixa_vencidos()
-            
-        # Botão Dar baixa
-        ctk.CTkButton(
-            frame_botoes, 
-            text="Dar baixa", 
-            width=120, height=32,
-            fg_color=COR_VERM, text_color=COR_BRANCO, # COR_VERM
-            hover_color=COR_VERM_H,
-            font=fonte(FONTE_CORPO, negrito=True),
-            command=_acao_dar_baixa
-        ).pack(side="right", padx=(0, 10))
+    def _mostrar_estoque_baixo(self):
+        """Pop-up (card "Estoque abaixo do mínimo"): produtos com saldo <= mínimo."""
+        linhas = []
+        for p in (self._lista_estoque_baixo or []):
+            saldo = int(p.saldo_total) if p.saldo_total is not None else 0
+            linhas.append([Texto(p.nome), Texto(str(saldo)), Texto(str(p.estoque_minimo))])
+        PopupLista(
+            self, "Estoque abaixo do mínimo", COR_AMBER_T, _COLUNAS_ESTOQUE_BAIXO, linhas,
+            texto="Produtos ativos com saldo igual ou abaixo do estoque mínimo "
+                  "(lotes vencidos não entram no saldo):",
+            vazio="Nenhum produto abaixo do estoque mínimo.",
+            largura_ideal=640,
+        )
 
     def destroy(self):
         """Cancela o timer ao destruir tela"""
@@ -267,11 +286,13 @@ class TelaInicio(ctk.CTkFrame):
         super().destroy()
 
     def limpar_memoria(self):
-        """Para o timer de auto-refresh e limpa a lista de vencidos."""
+        """Para o timer de auto-refresh e limpa as listas dos pop-ups."""
         if hasattr(self, '_timer') and self._timer is not None:
             self.after_cancel(self._timer)
             self._timer = None
-            
-        if hasattr(self, '_lista_vencidos') and self._lista_vencidos is not None:
-            self._lista_vencidos.clear()
-            self._lista_vencidos = None
+
+        for nome in ("_lista_vencidos", "_lista_estoque_baixo"):
+            lista = getattr(self, nome, None)
+            if lista is not None:
+                lista.clear()
+                setattr(self, nome, None)

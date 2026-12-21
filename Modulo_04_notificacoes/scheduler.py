@@ -177,7 +177,7 @@ def _executar_job_notificacoes() -> None:
     logger.info("=== Job notificações diárias iniciado ===")
     inicio = datetime.utcnow()
 
-    # 1. Alertas de vencimento próximo (15d, 7d, 2d)
+    # 1. Alertas de vencimento próximo (marcos de 30, 15 e 7 dias)
     try:
         resumo_venc = NotificacaoService.verificar_vencimentos()
         logger.info("Vencimentos: %s", resumo_venc)

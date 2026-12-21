@@ -207,11 +207,12 @@ def auditar(raiz, tela, escala: float = 1.0) -> list[dict]:
             achados.append({"c": "C5", "w": f"{type(w).__name__}('{_texto(w)[:40]}')",
                             "v": "sem espaço — não exibido"})
             return
-        if isinstance(w, TabelaCanvas) and _visivel(w):
-            # Itens desenhados no canvas não são widgets: a tabela informa o
-            # que está visível (texto, fonte em px já escalada, cores, alvo).
+        if hasattr(w, "itens_auditaveis") and _visivel(w):
+            # Itens desenhados no canvas não são widgets: o componente
+            # (TabelaCanvas, gráficos) informa o que está visível (texto,
+            # fonte em px já escalada, cores, alvo).
             for item in w.itens_auditaveis():
-                rotulo = f"TabelaCanvas('{item['texto'][:40]}')"
+                rotulo = f"{type(w).__name__}('{item['texto'][:40]}')"
                 if item["px"] < FONTE_MIN:
                     achados.append({"c": "C2", "w": rotulo, "v": f"{item['px']} px"})
                 razao = contraste(w, item["cor"], item["fundo"])

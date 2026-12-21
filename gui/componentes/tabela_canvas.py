@@ -119,6 +119,7 @@ class Botao:
     hover: str = COR_PETROLEO_L
     borda: str = COR_CINZA_B
     ativo: bool = True          # False: desenhado esmaecido, sem clique
+    largura: int = 0            # largura mínima (escala 1,0); 0 = a do texto
 
 
 @dataclass
@@ -167,6 +168,7 @@ class TabelaCanvas(ctk.CTkFrame):
         self._ancora: int | None = None
         self._fundos: list[int] = []        # retângulo de fundo de cada linha
         self._inicios: list[int] = []       # y do topo de cada linha (para achar a linha clicada)
+        self._embutido: tuple | None = None  # (widget, linha, coluna) — ver embutir_na_celula
 
         borda = kwargs["border_width"]
         self._cab = tk.Canvas(self, height=1, bg=fundo, highlightthickness=0, bd=0)
@@ -221,6 +223,7 @@ class TabelaCanvas(ctk.CTkFrame):
         self._atualizar_regiao()
 
     def limpar(self):
+        self.retirar_embutido()
         self._linhas.clear()
         self._fundos_linha.clear()
         self._alturas.clear()
@@ -274,6 +277,44 @@ class TabelaCanvas(ctk.CTkFrame):
         """Redesenha tudo a partir dos dados (ex.: depois de mudar o estado de marcadores)."""
         self._ultimo_layout = None
         self._layout()
+
+    # ── Campo embutido numa célula (ex.: T-13 edita o estoque mínimo) ─────
+
+    @property
+    def superficie(self) -> tk.Canvas:
+        """Canvas das linhas: pai do widget a embutir com embutir_na_celula()."""
+        return self._corpo
+
+    def embutir_na_celula(self, widget, linha: int, coluna: int):
+        """
+        Mostra `widget` (filho de `superficie`) sobre a célula, como janela do
+        próprio canvas: rola junto com as linhas. Só um por vez. O redesenho
+        (A+/A-, redimensionar) o recoloca na mesma célula; limpar() o retira.
+        """
+        self.retirar_embutido()
+        self._embutido = (widget, linha, coluna)
+        self._posicionar_embutido()
+
+    def _posicionar_embutido(self):
+        self._corpo.delete("embutido")
+        if not self._embutido:
+            return
+        widget, linha, coluna = self._embutido
+        if not widget.winfo_exists():
+            self._embutido = None
+            return
+        if not (0 <= linha < len(self._alturas)) or not (0 <= coluna < len(self._larguras)):
+            return   # linha ainda não desenhada: o _layout recoloca
+        margem = self._esc(4)
+        x0, larg = self._x_coluna(coluna), self._larguras[coluna]
+        y0, alt = self._inicios[linha], self._alturas[linha]
+        self._corpo.create_window(x0 + margem, y0 + margem, window=widget, anchor="nw",
+                                  width=max(20, larg - 2 * margem),
+                                  height=max(20, alt - 2 * margem), tags=("embutido",))
+
+    def retirar_embutido(self):
+        self._embutido = None
+        self._corpo.delete("embutido")
 
     @property
     def total_linhas(self) -> int:
@@ -354,6 +395,7 @@ class TabelaCanvas(ctk.CTkFrame):
             self._desenhar_linha(i)
         if self._mensagem:
             self._desenhar_mensagem()
+        self._posicionar_embutido()
         self._atualizar_regiao()
         self._aplicar_rolagem_pendente()
 
@@ -491,7 +533,7 @@ class TabelaCanvas(ctk.CTkFrame):
         alvo = self._esc(_ALVO_MIN)
         fonte = self._fonte(FONTE_CORPO)
         espaco = self._esc(6)
-        larguras = [fonte.measure(b.texto) + 2 * px for b in botoes.botoes]
+        larguras = [max(fonte.measure(b.texto) + 2 * px, self._esc(b.largura)) for b in botoes.botoes]
         total = sum(larguras) + espaco * (len(larguras) - 1)
         x = x0 + (larg - total) / 2
         altura_texto = fonte.metrics("linespace")

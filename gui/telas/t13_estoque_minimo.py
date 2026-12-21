@@ -7,30 +7,37 @@ Edição inline — sem abrir nova tela; Salvar por linha (não em lote).
 import logging
 import customtkinter as ctk
 from gui.componentes.carga_fundo import CargaFundo
-from gui.componentes.selecao_linhas import SelecaoLinhas
 from gui.componentes.form_widgets import FeedbackBanner
+from gui.componentes.tabela_canvas import Botao, Botoes, Coluna, Selo, TabelaCanvas, Texto
 from Modulo_02_estoque import EstoqueService
 
 logger = logging.getLogger(__name__)
 
 from gui.componentes.tema import (
-    ALTURA_TOPBAR, COR_AZUL, COR_AZUL_H, COR_AZUL_M, COR_BRANCO, COR_CINZA_B, COR_CINZA_E,
-    COR_NEUTRO_BG, COR_TEXTO, COR_TEXTO_AUX, COR_TEXTO_FORTE, COR_TEXTO_SEC, COR_VERDE_BG,
-    COR_VERDE_T, FONTE_AUX, FONTE_CORPO, FONTE_ROTULO, FONTE_TITULO, fonte,
+    ALTURA_TOPBAR, COR_AMBER_BG, COR_AMBER_T, COR_AZUL, COR_AZUL_H, COR_AZUL_L, COR_AZUL_M,
+    COR_BRANCO, COR_CINZA_B, COR_CINZA_E, COR_NEUTRO_BG, COR_TEXTO, COR_TEXTO_AUX,
+    COR_TEXTO_FORTE, COR_TEXTO_SEC, COR_VERDE_BG, COR_VERDE_T, FONTE_AUX, FONTE_CORPO,
+    FONTE_TITULO, fonte,
 )
 
 _SITUACAO_COR = {
     "Normal":           (COR_VERDE_BG, COR_VERDE_T),
+    "Abaixo do mínimo": (COR_AMBER_BG, COR_AMBER_T),
     "Sem controle":     (COR_NEUTRO_BG, COR_TEXTO_SEC),
 }
 
+# Lista num canvas único (TabelaCanvas): com um widget por célula, 217 linhas
+# deixavam a janela parada ~4 s a cada desenho. O mínimo é editado num único
+# campo embutido na célula clicada.
+_COL_MINIMO = 2
 _COLUNAS = [
-    ("Produto",         220),
-    ("Saldo atual",      90),
-    ("Estoque mínimo",  120),
-    ("Situação",        120),
-    ("",                 65),
+    Coluna("Produto",        220, peso=1),
+    Coluna("Saldo atual",     90, alinhar="center"),
+    Coluna("Estoque mínimo", 130, alinhar="center"),
+    Coluna("Situação",       150, alinhar="center"),
+    Coluna("",               100, alinhar="center"),
 ]
+_ATRASO_BUSCA_MS = 150
 
 
 class TelaEstoqueMinimo(ctk.CTkFrame):
@@ -41,8 +48,10 @@ class TelaEstoqueMinimo(ctk.CTkFrame):
         self._usuario     = usuario
         self._on_navigate = on_navigate
         self._dados: list[dict] = []
-        self._linhas: list[dict] = []
+        self._visiveis: list[dict] = []     # linhas na tabela, na ordem desenhada
         self._dados_prontos = False
+        self._editando: dict | None = None  # {"indice": i, "dado": d, "entry": CTkEntry}
+        self._timer_busca = None
         self._carga = CargaFundo(self)
         self._construir()
         self._carregar()
@@ -65,14 +74,12 @@ class TelaEstoqueMinimo(ctk.CTkFrame):
 
         self._banner = FeedbackBanner(self)
         self._banner.pack(fill="x", padx=16)
-       
 
         self._entry_busca = ctk.CTkEntry(
-        self._topbar, placeholder_text="Buscar produto...",
+            self._topbar, placeholder_text="Buscar produto...",
             height=32, width=280, corner_radius=6)
         self._entry_busca.pack(side="left")
-        self._entry_busca.bind("<KeyRelease>", lambda e: self._filtrar())
-
+        self._entry_busca.bind("<KeyRelease>", lambda e: self._agendar_filtro())
 
         ctk.CTkButton(self._topbar, text="Limpar", width=70, height=32,
                       fg_color=COR_BRANCO, text_color=COR_TEXTO_FORTE,
@@ -80,24 +87,9 @@ class TelaEstoqueMinimo(ctk.CTkFrame):
                       hover_color=COR_CINZA_E,
                       command=self._limpar_filtros).pack(side="left", padx=16, pady=8)
 
-        # Cabeçalho da tabela
-        hdr = ctk.CTkFrame(self, fg_color=COR_BRANCO, corner_radius=0,
-                           border_width=1, border_color=COR_CINZA_B)
-        hdr.pack(fill="x", padx=16, pady=(10, 0))
-        hdr.grid_columnconfigure(2, weight=1)
-        for col, (txt, largura) in enumerate(_COLUNAS):           
-            ctk.CTkLabel(hdr, text=txt.upper(), text_color=COR_TEXTO_AUX,
-                         font=fonte(FONTE_ROTULO, negrito=True),
-                         width=largura, anchor="w").grid(
-                row=0, column=col, padx=6, pady=6, sticky="w")
-            
-        # Área de scroll
-        self._scroll = ctk.CTkScrollableFrame(self, fg_color=COR_CINZA_E,
-                                               corner_radius=0)
-        self._scroll.pack(fill="both", expand=True, padx=16, pady=(0, 4))
-        # Seleção de linhas (só visual) — a linha tem campo editável, por isso
-        # não é TabelaCanvas; ver gui/componentes/selecao_linhas.py.
-        self._selecao = SelecaoLinhas(self._scroll, ["Produto", "Saldo atual", "Estoque mínimo", "Situação"])
+        # Tabela (seleção de linhas e Ctrl+C já vêm da TabelaCanvas)
+        self._tabela = TabelaCanvas(self, _COLUNAS, copiavel=True)
+        self._tabela.pack(fill="both", expand=True, padx=16, pady=(10, 4))
 
         # Rodapé com nota RN-04
         rod = ctk.CTkFrame(self, fg_color=COR_BRANCO, corner_radius=0,
@@ -105,7 +97,8 @@ class TelaEstoqueMinimo(ctk.CTkFrame):
         rod.pack(fill="x", padx=16, pady=(0, 8))
         rod.pack_propagate(False)
         ctk.CTkLabel(rod,
-                     text="Valor 0 = sem controle de mínimo para este produto (RN-04)."
+                     text="Clique no valor do mínimo para alterar (Enter salva, Esc cancela)."
+                          " Valor 0 = sem controle de mínimo (RN-04)."
                           " Alterações registradas em log com usuário e data/hora (RNF-06).",
                      text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX)).pack(
             side="left", padx=10)
@@ -119,21 +112,19 @@ class TelaEstoqueMinimo(ctk.CTkFrame):
         "de consumo" sem data_vencimento.
         """
         self._dados_prontos = False
-        for w in self._scroll.winfo_children():
-            w.destroy()
-        ctk.CTkLabel(self._scroll, text="Carregando...", text_color=COR_TEXTO_AUX,
-                     font=fonte(FONTE_CORPO)).pack(pady=24)
+        self._fechar_editor()
+        self._tabela.mostrar_mensagem("Carregando...")
         # Busca em segundo plano (CargaFundo): a janela não trava esperando o banco.
         self._carga.executar("produtos", EstoqueService.listar_view_produtos,
                              self._ao_carregar, self._falha_carga)
 
     def _falha_carga(self, exc: Exception):
         logger.error("Erro ao carregar produtos: %s", exc)
+        self._tabela.mostrar_mensagem("Não foi possível carregar os produtos.")
         self._banner.erro(f"Erro ao carregar produtos: {exc}")
 
     def _ao_carregar(self, produtos_view):
         try:
-            produtos = [p for p in produtos_view if p.ativo]
             dados = [
                 {
                     "id":             p.id,
@@ -141,9 +132,9 @@ class TelaEstoqueMinimo(ctk.CTkFrame):
                     "estoque_minimo": p.estoque_minimo,
                     "saldo":          int(p.saldo_total) if p.saldo_total is not None else 0,
                 }
-                for p in produtos
+                for p in produtos_view if p.ativo
             ]
-            dados.sort(key=lambda d: d["nome"])
+            dados.sort(key=lambda d: (d["nome"] or "").lower())
             self._dados = dados
             self._dados_prontos = True
             self._filtrar()   # aplica o que foi digitado durante a carga
@@ -151,123 +142,144 @@ class TelaEstoqueMinimo(ctk.CTkFrame):
             logger.error("Erro ao carregar produtos: %s", exc)
             self._banner.erro(f"Erro ao carregar produtos: {exc}")
 
+    def _agendar_filtro(self):
+        if self._timer_busca is not None:
+            self.after_cancel(self._timer_busca)
+        self._timer_busca = self.after(_ATRASO_BUSCA_MS, self._filtrar)
+
     def _filtrar(self):
+        self._timer_busca = None
         if not self._dados_prontos:
             return   # segue "Carregando..."; o filtro se aplica quando a lista chegar
-        busca  = self._entry_busca.get().lower()
-       
-        filtrados = [
-            d for d in self._dados
-            if (busca in d["nome"].lower())
-        ]
-        self._renderizar(filtrados)
+        busca = self._entry_busca.get().strip().lower()
+        self._renderizar([d for d in self._dados if busca in (d["nome"] or "").lower()])
 
     def _limpar_filtros(self):
         self._entry_busca.delete(0, "end")
-        if self._dados_prontos:
-            self._renderizar(self._dados)
+        self._filtrar()
 
     # ── Renderização ──────────────────────────────────────────────────────────
 
-    def _renderizar(self, dados: list[dict]):
-        for w in self._scroll.winfo_children():
-            w.destroy()
-        self._linhas.clear()
-        self._selecao.limpar()
-
+    def _renderizar(self, dados: list[dict], indice_editando: int | None = None):
+        self._fechar_editor()
+        self._visiveis = dados
         if not dados:
-            ctk.CTkLabel(self._scroll, text="Nenhum produto encontrado.",
-                         text_color=COR_TEXTO_AUX,
-                         font=fonte(FONTE_CORPO)).pack(pady=24)
+            self._tabela.mostrar_mensagem("Nenhum produto encontrado.")
             return
+        self._tabela.limpar()
+        self._tabela.adicionar_linhas(
+            [self._celulas(i, d, editando=(i == indice_editando)) for i, d in enumerate(dados)])
 
-        for i, d in enumerate(dados):
-            bg = COR_BRANCO if i % 2 == 0 else COR_CINZA_E
-            row = ctk.CTkFrame(self._scroll, fg_color=bg, corner_radius=0)
-            row.pack(fill="x")
+    def _celulas(self, indice: int, d: dict, editando: bool = False) -> list:
+        situacao = _situacao_minimo(d["saldo"], d["estoque_minimo"])
+        fundo, cor = _SITUACAO_COR[situacao]
+        return [
+            Texto(d["nome"]),
+            Texto(str(d["saldo"]), negrito=True),
+            # Valor com borda, com aparência de campo: o clique abre a edição.
+            Botoes([Botao(str(d["estoque_minimo"]), lambda i=indice: self._abrir_editor(i),
+                          cor=COR_TEXTO, fundo=COR_BRANCO, hover=COR_AZUL_L, borda=COR_TEXTO_AUX,
+                          largura=90)]),
+            Selo(situacao, fundo, cor),
+            # "Salvar" só vale na linha em edição; nas outras, esmaecido.
+            Botoes([Botao("Salvar", self._salvar_edicao, cor=COR_BRANCO, fundo=COR_AZUL_M,
+                          hover=COR_AZUL_H, borda=COR_AZUL_M) if editando
+                    else Botao("Salvar", self._salvar_edicao, ativo=False)]),
+        ]
 
-            row.grid_columnconfigure(3, weight=1)
-            # Nome do produto
-            ctk.CTkLabel(row, text=d["nome"][:28], text_color=COR_TEXTO,
-                         font=fonte(FONTE_AUX), width=220,
-                         anchor="w").grid(row=0, column=0, padx=6, pady=7, sticky="w")
+    # ── Edição na célula ──────────────────────────────────────────────────────
 
-            # Saldo atual
-            ctk.CTkLabel(row, text=str(d["saldo"]), text_color=COR_TEXTO,
-                         font=fonte(FONTE_ROTULO, negrito=True), width=90,
-                         anchor="center").grid(row=0, column=2, padx=6, pady=7, sticky="w")
+    def _abrir_editor(self, indice: int):
+        if self._editando and self._editando["indice"] == indice:
+            self._editando["entry"].focus_set()
+            return
+        d = self._visiveis[indice]
+        posicao = self._tabela.posicao_rolagem()
+        # Redesenha com "Salvar" ativo só nesta linha; depois embute o campo.
+        self._renderizar(self._visiveis, indice_editando=indice)
+        self._tabela.rolar_para(posicao)
+        self.after_idle(lambda: self._embutir_editor(indice, d))
 
-            # Campo de edição do mínimo — pré-preenchido
-            entry_min = ctk.CTkEntry(row, width=80, height=28, corner_radius=4)
-            entry_min.insert(0, str(d["estoque_minimo"]))
-            entry_min.grid(row=0, column=3, padx=6, pady=7, sticky="w")
+    def _embutir_editor(self, indice: int, d: dict):
+        if not self.winfo_exists() or indice >= len(self._visiveis) or self._visiveis[indice] is not d:
+            return
+        entry = ctk.CTkEntry(self._tabela.superficie, corner_radius=4, justify="center",
+                             border_color=COR_AZUL_M, font=fonte(FONTE_CORPO))
+        entry.insert(0, str(d["estoque_minimo"]))
+        entry.bind("<Return>", lambda e: self._salvar_edicao())
+        entry.bind("<KP_Enter>", lambda e: self._salvar_edicao())
+        self._tabela.embutir_na_celula(entry, indice, _COL_MINIMO)
+        self._editando = {"indice": indice, "dado": d, "entry": entry}
+        entry.focus_set()
+        entry.select_range(0, "end")
 
-            # Badge de situação calculada em tempo real
-            situacao = _situacao_minimo(d["saldo"], d["estoque_minimo"])
-            fg_s, tc_s = _SITUACAO_COR.get(situacao, (COR_NEUTRO_BG, COR_TEXTO_SEC))
-            ctk.CTkLabel(row, text=situacao,
-                         fg_color=fg_s, text_color=tc_s,
-                         font=fonte(FONTE_ROTULO, negrito=True),
-                         corner_radius=6, padx=6, pady=2, width=120).grid(
-                row=0, column=4, padx=6, pady=7, sticky="w")
+    def _fechar_editor(self):
+        if self._editando:
+            self._tabela.retirar_embutido()
+            self._editando["entry"].destroy()
+            self._editando = None
 
-            # Botão salvar por linha (RNF-06: alteração registrada em log)
-            pid = d["id"]
-            ctk.CTkButton(
-                row, text="Salvar", width=64, height=26,
-                fg_color=COR_AZUL_M, text_color=COR_BRANCO, hover_color=COR_AZUL_H,
-                font=fonte(FONTE_CORPO),
-                command=lambda p=pid, e=entry_min: self._salvar_linha(p, e),
-            ).grid(row=0, column=5, padx=6, pady=7, sticky="e")
+    def _cancelar_edicao(self):
+        if self._editando:
+            posicao = self._tabela.posicao_rolagem()
+            self._renderizar(self._visiveis)
+            self._tabela.rolar_para(posicao)
 
-            self._linhas.append({"id": pid, "entry": entry_min, "dados": d})
-            self._selecao.registrar(row, bg, [d["nome"], d["saldo"], d["estoque_minimo"], situacao])
+    def tratar_escape(self) -> bool:
+        """Esc com o campo de edição aberto cancela só a edição (não sai da tela)."""
+        if self._editando:
+            self._cancelar_edicao()
+            return True
+        return False
 
     # ── Persistência ──────────────────────────────────────────────────────────
 
-    def _salvar_linha(self, produto_id: int, entry: ctk.CTkEntry):
-        valor_str = entry.get().strip()
+    def _salvar_edicao(self):
+        if not self._editando:
+            return
+        d, entry = self._editando["dado"], self._editando["entry"]
         try:
-            novo_min = int(valor_str)
+            novo_min = int(entry.get().strip())
             if novo_min < 0:
                 raise ValueError
         except ValueError:
-            self._banner.erro(
-                "Valor inválido. Informe um número inteiro ≥ 0.")
+            self._banner.erro("Valor inválido. Informe um número inteiro ≥ 0.")
+            entry.focus_set()
             return
 
-        nome_produto = produto_id
         try:
-            EstoqueService.atualizar_produto(produto_id, estoque_minimo=novo_min)
-
-            # Atualizar cache local para filtro continuar correto
-            for linha in self._linhas:
-                if linha["id"] == produto_id:
-                    linha["dados"]["estoque_minimo"] = novo_min
-                    nome_produto = linha["dados"]["nome"]
-                    break
-            self._banner.sucesso("Estoque mínimo atualizado com sucesso.")
-            logger.info("Estoque mínimo do produto %s → %s (usuário: %s).",
-                        nome_produto, novo_min, self._usuario.login)
+            EstoqueService.atualizar_produto(d["id"], estoque_minimo=novo_min)
         except Exception as exc:
-            logger.error("Erro ao salvar estoque mínimo (produto %s): %s", produto_id, exc)
+            logger.error("Erro ao salvar estoque mínimo (produto %s): %s", d["id"], exc)
             self._banner.erro(f"Erro ao salvar: {exc}")
-        self._renderizar(self._dados)
-    
+            return
+
+        d["estoque_minimo"] = novo_min   # o mesmo dict está em _dados (filtro segue correto)
+        self._banner.sucesso("Estoque mínimo atualizado com sucesso.")
+        logger.info("Estoque mínimo do produto %s → %s (usuário: %s).",
+                    d["nome"], novo_min, self._usuario.login)
+        posicao = self._tabela.posicao_rolagem()
+        self._renderizar(self._visiveis)
+        self._tabela.rolar_para(posicao)
+
     def limpar_memoria(self):
         """Esvazia os dicionários e listas de cache de estoque."""
         self._carga.cancelar()
+        if self._timer_busca is not None:
+            self.after_cancel(self._timer_busca)
+            self._timer_busca = None
+        self._editando = None
         if hasattr(self, '_dados') and self._dados is not None:
             self._dados.clear()
             self._dados = None
-        if hasattr(self, '_linhas') and self._linhas is not None:
-            self._linhas.clear()
-            self._linhas = None
+        self._visiveis = []
 
 # ── Utilitários ───────────────────────────────────────────────────────────────
 
 def _situacao_minimo(saldo: int, minimo: int) -> str:
-    """Retorna rótulo de situação para o badge."""
+    """Rótulo do selo; "abaixo do mínimo" segue a regra única do EstoqueService."""
     if minimo == 0:
         return "Sem controle"
+    if EstoqueService.esta_abaixo_minimo(saldo, minimo):
+        return "Abaixo do mínimo"
     return "Normal"

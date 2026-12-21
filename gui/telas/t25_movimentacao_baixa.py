@@ -394,6 +394,11 @@ class TelaMovimentacaoBaixa(ctk.CTkFrame):
     # ── Dados ─────────────────────────────────────────────────────────────────
 
     def _carregar(self):
+        # As 5 chamadas ao serviço desta abertura leem o usuário uma vez só.
+        with self._servico.mesma_autorizacao():
+            self._carregar_ficha()
+
+    def _carregar_ficha(self):
         try:
             self._bem = self._servico.obter_bem(self._usuario.id, self._bem_id)
             self._localizacoes = self._servico.listar_localizacoes(self._usuario.id)

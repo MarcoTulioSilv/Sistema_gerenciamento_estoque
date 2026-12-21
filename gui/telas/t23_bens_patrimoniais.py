@@ -211,8 +211,9 @@ class TelaBensPatrimoniais(ctk.CTkFrame):
         usuario_id = self._usuario.id
 
         def buscar():
-            localizacoes = self._servico.listar_localizacoes(usuario_id)
-            bens = self._servico.listar_bens_com_manutencao(usuario_id, FiltroBens(apenas_ativos=False))
+            with self._servico.mesma_autorizacao():   # 1 leitura do usuário, não 2
+                localizacoes = self._servico.listar_localizacoes(usuario_id)
+                bens = self._servico.listar_bens_com_manutencao(usuario_id, FiltroBens(apenas_ativos=False))
             return localizacoes, bens
 
         self._dados_prontos = False

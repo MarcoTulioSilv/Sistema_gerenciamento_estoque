@@ -62,8 +62,19 @@ UPDATE_SHARE = os.getenv("UPDATE_SHARE", r"\\192.168.0.150\SCE_Updates")
 VERSION_FILE = "version.json"
 
 # Timeout (segundos) para acesso ao share.
-# Evita travar a inicialização se o servidor estiver offline.
-NETWORK_TIMEOUT = 3
+# Evita travar a inicialização se o servidor estiver offline. A PRIMEIRA
+# leitura do share na sessão do Windows abre a conexão SMB e foi medida em
+# ~9 s numa estação com o share funcionando (as seguintes, ~0,2 s); com 3 s a
+# verificação desistia quase sempre. Ajustável por UPDATE_TIMEOUT no .env.
+def _timeout_configurado(padrao: float = 15.0) -> float:
+    try:
+        valor = float(os.getenv("UPDATE_TIMEOUT", padrao))
+        return valor if valor > 0 else padrao
+    except ValueError:
+        return padrao
+
+
+NETWORK_TIMEOUT = _timeout_configurado()
 
 
 # ------------------------------------------------------------------

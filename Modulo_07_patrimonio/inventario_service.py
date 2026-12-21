@@ -37,7 +37,7 @@ from Modulo_05_admin import ConfigService
 
 from .dto import (
     AjusteConfirmado, ClassificacaoLeitura, ContextoColeta, ConviteColeta,
-    LeituraRecente, ResultadoAbertura, ResultadoLeitura, ResumoSessao, Aviso,
+    LeituraRecente, PainelColeta, ResultadoAbertura, ResultadoLeitura, ResumoSessao, Aviso,
     CodigoAviso, SeveridadeLeitura,
 )
 from .excecoes import (
@@ -189,20 +189,7 @@ class InventarioService:
         """Contagens por status — consulta agregada, sem carregar itens."""
         inv = self.obter_sessao(inventario_id)
         contagem = InventarioRepo.resumo_sessao(inventario_id)
-        return ResumoSessao(
-            inventario_id=inv.id,
-            descricao=inv.descricao,
-            escopo=inv.escopo.value,
-            localizacao=inv.localizacao.nome_completo if inv.localizacao else None,
-            status=inv.status.value,
-            aberto_em=inv.aberto_em,
-            total_esperado=contagem["total"],
-            pendentes=contagem[StatusItemInventarioEnum.pendente.value],
-            encontrados=contagem[StatusItemInventarioEnum.encontrado.value],
-            divergentes=contagem[StatusItemInventarioEnum.divergente_local.value],
-            nao_localizados=contagem[StatusItemInventarioEnum.nao_localizado.value],
-            sobras=contagem["sobras"],
-        )
+        return _montar_resumo(inv, contagem)
 
     def listar_leituras_recentes(self, inventario_id: int, limite: int = 8) -> list[LeituraRecente]:
         """
@@ -214,29 +201,30 @@ class InventarioService:
         """
         itens = InventarioRepo.listar_conferidos_recentes(inventario_id, limite)
         sobras = InventarioRepo.listar_sobras_recentes(inventario_id, limite)
+        return _montar_leituras(itens, sobras, limite)
 
-        leituras = [
-            LeituraRecente(
-                tombo=item.bem.tombo, descricao_bem=item.bem.descricao,
-                mensagem=("Conferido — na localização esperada." if item.status == StatusItemInventarioEnum.encontrado
-                           else "Encontrado em local diferente do esperado."),
-                severidade=(SeveridadeLeitura.ok if item.status == StatusItemInventarioEnum.encontrado
-                            else SeveridadeLeitura.atencao),
-                quando=item.conferido_em,
-            )
-            for item in itens
-        ] + [
-            LeituraRecente(
-                tombo=None, descricao_bem=sobra.codigo_lido,
-                mensagem=("Código não corresponde a nenhum bem cadastrado." if sobra.tipo == TipoSobraEnum.nao_cadastrado
-                           else "Bem fora do escopo desta sessão."),
-                severidade=SeveridadeLeitura.atencao,
-                quando=sobra.registrado_em,
-            )
-            for sobra in sobras
-        ]
-        leituras.sort(key=lambda l: l.quando, reverse=True)
-        return leituras[:limite]
+    def painel_coleta(self, inventario_id: int, usuario_id: int,
+                      max_pendentes: int, max_leituras: int) -> PainelColeta:
+        """
+        Painel de coleta da T-26 (progresso, pendentes, dispositivos e log),
+        atualizado a cada poucos segundos. Uma consulta ao banco por ciclo
+        (InventarioRepo.painel_coleta) no lugar de resumo_sessao +
+        listar_itens("pendente") + listar_dispositivos +
+        listar_leituras_recentes, que somavam ~9 conexões e carregavam
+        TODOS os pendentes para mostrar só os primeiros.
+        Mesma checagem de acesso que listar_dispositivos fazia.
+        Raises: SessaoNaoEncontradaError, PermissaoNegadaError
+        """
+        resolver_usuario_autorizado(usuario_id)
+        dados = InventarioRepo.painel_coleta(inventario_id, max_pendentes, max_leituras)
+        if dados is None:
+            raise SessaoNaoEncontradaError(f"Sessão {inventario_id} não encontrada.")
+        return PainelColeta(
+            resumo=_montar_resumo(dados["sessao"], dados["contagem"]),
+            pendentes_visiveis=dados["pendentes"],
+            dispositivos=[t for t in dados["tokens"] if t.valido],
+            leituras=_montar_leituras(dados["conferidos"], dados["sobras"], max_leituras),
+        )
 
     def cancelar_sessao(self, inventario_id: int, motivo: str, usuario_id: int):
         """
@@ -804,3 +792,47 @@ class InventarioService:
             total_esperado=total_esperado,
             total_conferido=total_conferido,
         )
+
+
+# ─── Montagem de DTOs (compartilhada entre consultas avulsas e o painel) ────
+
+def _montar_resumo(inv, contagem: dict[str, int]) -> ResumoSessao:
+    return ResumoSessao(
+        inventario_id=inv.id,
+        descricao=inv.descricao,
+        escopo=inv.escopo.value,
+        localizacao=inv.localizacao.nome_completo if inv.localizacao else None,
+        status=inv.status.value,
+        aberto_em=inv.aberto_em,
+        total_esperado=contagem["total"],
+        pendentes=contagem[StatusItemInventarioEnum.pendente.value],
+        encontrados=contagem[StatusItemInventarioEnum.encontrado.value],
+        divergentes=contagem[StatusItemInventarioEnum.divergente_local.value],
+        nao_localizados=contagem[StatusItemInventarioEnum.nao_localizado.value],
+        sobras=contagem["sobras"],
+    )
+
+
+def _montar_leituras(itens, sobras, limite: int) -> list[LeituraRecente]:
+    leituras = [
+        LeituraRecente(
+            tombo=item.bem.tombo, descricao_bem=item.bem.descricao,
+            mensagem=("Conferido — na localização esperada." if item.status == StatusItemInventarioEnum.encontrado
+                       else "Encontrado em local diferente do esperado."),
+            severidade=(SeveridadeLeitura.ok if item.status == StatusItemInventarioEnum.encontrado
+                        else SeveridadeLeitura.atencao),
+            quando=item.conferido_em,
+        )
+        for item in itens
+    ] + [
+        LeituraRecente(
+            tombo=None, descricao_bem=sobra.codigo_lido,
+            mensagem=("Código não corresponde a nenhum bem cadastrado." if sobra.tipo == TipoSobraEnum.nao_cadastrado
+                       else "Bem fora do escopo desta sessão."),
+            severidade=SeveridadeLeitura.atencao,
+            quando=sobra.registrado_em,
+        )
+        for sobra in sobras
+    ]
+    leituras.sort(key=lambda l: l.quando, reverse=True)
+    return leituras[:limite]

@@ -37,12 +37,6 @@ def _buscar_dados_dashboard()->dict:
         lotes = EstoqueService.listar_situacao_lotes(apenas_produtos_ativos=True)
         resultado["total_lotes"] = len(lotes)
 
-        #saldo por produto para calcular estoque baixo (exclui lotes vencidos)
-        saldo_prod: dict[int, int] = {}
-        for l in lotes:
-            if l.situacao != "vencido":
-                saldo_prod[l.produto_id] = saldo_prod.get(l.produto_id, 0) + l.quantidade_atual
-
         for l in lotes:
             if l.data_vencimento is None:
                 continue
@@ -59,17 +53,12 @@ def _buscar_dados_dashboard()->dict:
             else:
                 resultado["normais"] += 1
 
-        #estoque baixo(por produto, não por lote)
-        vistos: set[int] = set()
-        for l in lotes:
-            if l.produto_id in vistos:
-                continue
-            vistos.add(l.produto_id)
-            minimo = l.produto_estoque_minimo
-            if minimo > 0:
-                saldo = saldo_prod.get(l.produto_id, 0)
-                if saldo <= minimo:
-                    resultado["baixo"].append(f"{l.produto_nome[:24]}\n{saldo}/{minimo}")
+        # Estoque baixo (por produto, não por lote) — mesma regra do Painel de
+        # situação (T-02). Vem da view de saldos, não dos lotes: produto com
+        # mínimo definido e saldo zero (sem lote com saldo) também entra.
+        for p in EstoqueService.filtrar_abaixo_minimo(EstoqueService.listar_view_produtos()):
+            saldo = int(p.saldo_total) if p.saldo_total is not None else 0
+            resultado["baixo"].append(f"{p.nome[:24]}\n{saldo}/{p.estoque_minimo}")
 
     except Exception as exc:
         logger.error("Erro ao buscar dados dashboard: %s", exc)
@@ -126,9 +115,9 @@ class TelaDashboard(ctk.CTkFrame):
         self._cards: dict[str, "_CardDash"] = {}
         specs = [
             ("vencidos",  "⚠ Lotes vencidos",         COR_VERM,  0, 0),
-            ("vence_7d",  "Vencimento em 2 dias",      COR_VERM,  0, 1),
-            ("vence_15d",  "Vencimento em 7 dias",      COR_AMBER_T, 0, 2),
-            ("vence_30d", "Vencimento em 15 dias",     COR_VERDE_E, 1, 1),
+            ("vence_7d",  "Vencimento em até 7 dias",  COR_VERM,  0, 1),
+            ("vence_15d", "Vencimento em até 15 dias", COR_AMBER_T, 0, 2),
+            ("vence_30d", "Vencimento em até 30 dias", COR_VERDE_E, 1, 1),
             ("normais",   "Situação normal",           COR_VERDE_E, 1, 2),
             ("baixo",     "Estoque abaixo do mínimo",  COR_AMBER_T, 1, 0)]
         

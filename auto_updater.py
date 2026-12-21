@@ -19,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 from typing import Optional
 
@@ -94,9 +95,15 @@ def verificar_atualizacao() -> Optional[UpdateInfo]:
     """
     version_path = Path(UPDATE_SHARE) / VERSION_FILE
     try:
-        # Path.read_text tenta abrir o arquivo; se o share estiver
-        # inacessível, levanta OSError/TimeoutError que capturamos abaixo.
-        raw = version_path.read_text(encoding="utf-8")
+        # A leitura no share (SMB) não tem timeout próprio: com o servidor
+        # fora do ar, o Windows pode levar dezenas de segundos para desistir
+        # e a abertura do SCE ficava presa nesse tempo. Lê numa thread e
+        # espera no máximo NETWORK_TIMEOUT; erros da leitura sobem daqui.
+        raw = _ler_com_timeout(version_path, NETWORK_TIMEOUT)
+        if raw is None:
+            logger.info("Share de atualização não respondeu em %ss (%s) — segue sem verificar.",
+                        NETWORK_TIMEOUT, UPDATE_SHARE)
+            return None
         data = json.loads(raw)
 
         remote_version: str = data["version"]
@@ -132,6 +139,31 @@ def verificar_atualizacao() -> Optional[UpdateInfo]:
     except Exception as exc:  # pylint: disable=broad-except
         logger.warning("Erro inesperado ao verificar atualização: %s", exc)
         return None
+
+
+def _ler_com_timeout(caminho: Path, timeout: float) -> Optional[str]:
+    """
+    Lê o arquivo numa thread daemon e espera até `timeout` segundos.
+    Devolve o texto, ou None se a leitura não terminou a tempo (a thread
+    presa no SMB morre com o processo, sem segurar o encerramento).
+    Exceções da leitura (OSError, FileNotFoundError...) são relançadas.
+    """
+    resultado: dict = {}
+
+    def _ler():
+        try:
+            resultado["texto"] = caminho.read_text(encoding="utf-8")
+        except BaseException as exc:  # repassada ao chamador
+            resultado["erro"] = exc
+
+    leitor = threading.Thread(target=_ler, name="sce-ler-share", daemon=True)
+    leitor.start()
+    leitor.join(timeout)
+    if leitor.is_alive():
+        return None
+    if "erro" in resultado:
+        raise resultado["erro"]
+    return resultado["texto"]
 
 
 def aplicar_atualizacao(info: UpdateInfo) -> None:

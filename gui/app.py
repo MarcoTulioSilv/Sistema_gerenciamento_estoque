@@ -9,8 +9,6 @@ from customtkinter.windows.widgets.core_widget_classes.dropdown_menu import Drop
 from customtkinter.windows.widgets.ctk_button import CTkButton
 from datetime import datetime
 
-from trio import Path
-
 from gui.componentes.tema import (
     COR_AZUL, COR_AZUL_M, COR_SIDEBAR, COR_SIDEBAR_H, COR_SIDEBAR_A, COR_PETROLEO,
     COR_PETROLEO_M, COR_SIDEBAR_PATRIM, COR_SIDEBAR_PATRIM_H, COR_SIDEBAR_PATRIM_A,
@@ -697,7 +695,7 @@ class Sidebar(ctk.CTkFrame):
         ("retirada"         ,"Retirada",                      ["admin", "tecnico", "ti"]),
         ("transferencia"    ,"Transferência entre centros",   ["admin", "tecnico", "ti"]),
         ("__label__"        ,"Consulta",                      None),
-        ("posicao"          ,"Posição de Estoque",            ["admin", "tecnico", "ti"]),
+        ("posicao"          ,"Lotes",                         ["admin", "tecnico", "ti"]),
         ("dashboard"        ,"Dashboard",                     ["admin", "ti"]),
         ("__label__"        ,"Relatórios",                    None),
         ("relatorios"       ,"Gerar Relatórios",              ["admin", "ti"]),

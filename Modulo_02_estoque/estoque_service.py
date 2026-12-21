@@ -566,6 +566,26 @@ class EstoqueService:
             logger.error("Erro ao buscar view de saldos via ORM: %s", e)
             return []
 
+    @staticmethod
+    def filtrar_abaixo_minimo(produtos_view) -> list:
+        """
+        Regra única de "estoque abaixo do mínimo" para o Painel de situação
+        (T-02) e o Dashboard (T-22), aplicada sobre as linhas de
+        listar_view_produtos(): produto ativo, com estoque mínimo definido
+        (> 0) e saldo <= mínimo. O saldo da view já exclui lotes vencidos e
+        vale 0 para produto sem lote com saldo — esse caso (o mais grave)
+        entra na lista. Ordenado por nome: a view tem ORDER BY, mas o MySQL
+        não garante a ordem de uma view.
+        """
+        abaixo = []
+        for p in produtos_view:
+            if not p.ativo or p.estoque_minimo <= 0:
+                continue
+            saldo = int(p.saldo_total) if p.saldo_total is not None else 0
+            if saldo <= p.estoque_minimo:
+                abaixo.append(p)
+        return sorted(abaixo, key=lambda p: (p.nome or "").lower())
+
     #__________ Situação de lotes / movimentações (leitura para telas de painel) _______________
     @staticmethod
     def buscar_produto_por_id(id_: int):

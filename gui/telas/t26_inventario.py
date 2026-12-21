@@ -511,10 +511,8 @@ class TelaInventario(ctk.CTkFrame):
                          hover_color=COR_VERM_BG, font=fonte(FONTE_CORPO),
                          command=self._confirmar_cancelar_sessao).pack(fill="x", pady=(12, 0))
 
-        self._atualizar_progresso()
-        self._construir_pendentes()
-        self._construir_dispositivos()
-        self._atualizar_log()
+        self._assinaturas = {}   # parte do painel -> dados já desenhados
+        self._atualizar_painel()
         self._exibir_qr_convite()
         self._campo_leitura.focus()
         self._agendar_poll()
@@ -523,44 +521,73 @@ class TelaInventario(ctk.CTkFrame):
         self._timer_poll = self.after(_INTERVALO_POLL_MS, self._poll)
 
     def _poll(self):
-        self._atualizar_progresso()
-        self._construir_pendentes()
-        self._construir_dispositivos()
-        self._atualizar_log()
+        self._atualizar_painel()
         self._agendar_poll()
 
-    def _atualizar_progresso(self):
+    def _atualizar_painel(self):
+        """
+        Progresso, pendentes, dispositivos e log numa consulta só
+        (InventarioService.painel_coleta). Chamado pelo poll, logo após uma
+        leitura na estação e ao revogar pareamentos. Cada parte só é
+        redesenhada se os dados mudaram desde o último desenho — na maioria
+        dos ciclos nada muda e nenhum widget é recriado.
+        """
         try:
-            resumo = self._servico.resumo_sessao(self._sessao_id)
+            painel = self._servico.painel_coleta(
+                self._sessao_id, self._usuario.id,
+                max_pendentes=_MAX_PENDENTES_VISIVEIS, max_leituras=_MAX_LOG_LEITURAS)
         except PatrimonioError as exc:
             self._banner.erro(str(exc))
             return
+        except Exception as exc:
+            # Ex.: queda de conexão. O poll continua no próximo ciclo em vez
+            # de parar de vez (a exceção subia para o Tk e o after não era
+            # reagendado).
+            logger.error("Erro ao atualizar o painel de coleta: %s", exc)
+            self._banner.erro(f"Erro ao atualizar o painel de coleta: {exc}")
+            return
+
+        resumo = painel.resumo
+        partes = {
+            "progresso": ((resumo.conferidos, resumo.total_esperado),
+                          lambda: self._desenhar_progresso(resumo)),
+            "pendentes": ((resumo.pendentes,
+                           tuple((i.bem.tombo, i.bem.descricao) for i in painel.pendentes_visiveis)),
+                          lambda: self._construir_pendentes(painel.pendentes_visiveis, resumo.pendentes)),
+            "dispositivos": (tuple((t.id, t.dispositivo_label, t.localizacao_conferida.nome_completo)
+                                   for t in painel.dispositivos),
+                             lambda: self._construir_dispositivos(painel.dispositivos)),
+            "log": (tuple((l.tombo, l.descricao_bem, l.severidade.value, l.quando)
+                          for l in painel.leituras),
+                    lambda: self._renderizar_log(painel.leituras)),
+        }
+        for nome, (assinatura, desenhar) in partes.items():
+            if self._assinaturas.get(nome) != assinatura:
+                desenhar()
+                self._assinaturas[nome] = assinatura
+
+    def _desenhar_progresso(self, resumo):
         self._barra_progresso.set(resumo.progresso)
         self._lbl_contador_topo.configure(text=f"{resumo.conferidos} / {resumo.total_esperado}")
 
-    def _construir_pendentes(self):
+    def _construir_pendentes(self, pendentes_visiveis: list, total_pendentes: int):
         for w in self._card_pendentes.winfo_children():
             w.destroy()
-        try:
-            pendentes = self._servico.listar_itens(self._sessao_id, "pendente")
-        except PatrimonioError as exc:
-            self._banner.erro(str(exc))
-            return
 
         topo = ctk.CTkFrame(self._card_pendentes, fg_color="transparent")
         topo.pack(fill="x", padx=14, pady=(12, 8))
         ctk.CTkLabel(topo, text="PENDENTES", font=fonte(FONTE_SECAO, negrito=True),
                     text_color=COR_PETROLEO).pack(side="left")
-        ctk.CTkLabel(topo, text=str(len(pendentes)), fg_color=COR_CINZA_E, text_color=COR_TEXTO_SEC,
+        ctk.CTkLabel(topo, text=str(total_pendentes), fg_color=COR_CINZA_E, text_color=COR_TEXTO_SEC,
                     font=fonte(FONTE_ROTULO, negrito=True), corner_radius=8, padx=7
                     ).pack(side="right")
 
-        if not pendentes:
+        if not total_pendentes:
             ctk.CTkLabel(self._card_pendentes, text="Nenhum item pendente.", text_color=COR_TEXTO_AUX,
                         font=fonte(FONTE_CORPO)).pack(padx=14, pady=(0, 12))
             return 
 
-        for item in pendentes[:_MAX_PENDENTES_VISIVEIS]:
+        for item in pendentes_visiveis:
             linha = ctk.CTkFrame(self._card_pendentes, fg_color="transparent")
             linha.pack(fill="x", padx=14, pady=3)
             ctk.CTkLabel(linha, text=item.bem.tombo, text_color=COR_PETROLEO_TOMBO, width=90, anchor="w",
@@ -568,7 +595,7 @@ class TelaInventario(ctk.CTkFrame):
             ctk.CTkLabel(linha, text=item.bem.descricao, text_color=COR_TEXTO, anchor="e",
                         font=fonte(FONTE_CORPO)).pack(side="right", fill="x", expand=True)
 
-        restantes = len(pendentes) - _MAX_PENDENTES_VISIVEIS
+        restantes = total_pendentes - len(pendentes_visiveis)
         if restantes > 0:
             ctk.CTkLabel(self._card_pendentes, text=f"+ {restantes} pendentes",
                         text_color=COR_TEXTO_AUX, font=fonte(FONTE_AUX)
@@ -576,14 +603,9 @@ class TelaInventario(ctk.CTkFrame):
         else:
             ctk.CTkFrame(self._card_pendentes, fg_color="transparent", height=8).pack()
 
-    def _construir_dispositivos(self):
+    def _construir_dispositivos(self, dispositivos: list):
         for w in self._card_dispositivos.winfo_children():
             w.destroy()
-        try:
-            dispositivos = self._servico.listar_dispositivos(self._sessao_id, self._usuario.id)
-        except PatrimonioError as exc:
-            self._banner.erro(str(exc))
-            return
 
         topo = ctk.CTkFrame(self._card_dispositivos, fg_color="transparent")
         topo.pack(fill="x", padx=14, pady=(12, 8))
@@ -622,7 +644,7 @@ class TelaInventario(ctk.CTkFrame):
             self._banner.erro(str(exc))
             return
         self._banner.sucesso(f"{total} token(s) revogado(s).")
-        self._construir_dispositivos()
+        self._atualizar_painel()
 
     def _exibir_qr_convite(self):
         """
@@ -691,23 +713,7 @@ class TelaInventario(ctk.CTkFrame):
 
         self._campo_leitura.limpar()
         self._campo_leitura.focus()
-        self._construir_pendentes()
-        self._atualizar_log()
-
-    def _atualizar_log(self):
-        """
-        Busca do banco as últimas leituras da sessão (encontrado/divergente/
-        sobra) e re-renderiza — cobre leituras feitas na própria estação E
-        as vindas de celulares pareados, que o processo desktop não tem
-        como saber de outra forma (chamado tanto pelo polling quanto logo
-        após uma leitura na estação, pra feedback imediato).
-        """
-        try:
-            leituras = self._servico.listar_leituras_recentes(self._sessao_id, limite=_MAX_LOG_LEITURAS)
-        except PatrimonioError as exc:
-            self._banner.erro(str(exc))
-            return
-        self._renderizar_log(leituras)
+        self._atualizar_painel()
 
     def _renderizar_log(self, leituras):
         for w in self._frame_log.winfo_children():

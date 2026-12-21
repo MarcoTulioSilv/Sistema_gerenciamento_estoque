@@ -319,6 +319,18 @@ class ResumoSessao:
 
 
 @dataclass(frozen=True)
+class PainelColeta:
+    """
+    Estado do painel de coleta (T-26), lido numa única consulta a cada ciclo
+    de atualização — ver InventarioService.painel_coleta.
+    """
+    resumo: ResumoSessao
+    pendentes_visiveis: list   # InventarioItem com .bem — só os primeiros (total em resumo.pendentes)
+    dispositivos: list         # ColetaToken válidos (não revogados, não expirados)
+    leituras: list             # LeituraRecente, da mais recente para a mais antiga
+
+
+@dataclass(frozen=True)
 class Aviso:
     """Aviso não bloqueante devolvido por um serviço."""
     codigo: CodigoAviso

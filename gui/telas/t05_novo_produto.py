@@ -103,10 +103,17 @@ class TelaNovoProduto(ctk.CTkFrame):
                         variable=self._ativo_var,
                         text_color=COR_TEXTO).pack(anchor="w", padx=14, pady=(0, 12))
         
-        self._controla_val= ctk.BooleanVar(value=True)
-        ctk.CTkCheckBox(sec2,  text="Possui lote e validade", 
+        # Lote e validade são independentes (migração 013): uso contínuo = as duas desmarcadas.
+        linha_ctl = ctk.CTkFrame(sec2, fg_color="transparent")
+        linha_ctl.pack(anchor="w", padx=14, pady=(0, 12))
+        self._controla_lote= ctk.BooleanVar(value=True)
+        ctk.CTkCheckBox(linha_ctl, text="Possui lote",
                         font= fonte(FONTE_ROTULO, negrito=True), text_color=COR_TEXTO,
-                        variable=self._controla_val).pack(anchor="w", padx=14 , pady=(0,12))
+                        variable=self._controla_lote).pack(side="left", padx=(0, 24))
+        self._controla_val= ctk.BooleanVar(value=True)
+        ctk.CTkCheckBox(linha_ctl, text="Possui validade",
+                        font= fonte(FONTE_ROTULO, negrito=True), text_color=COR_TEXTO,
+                        variable=self._controla_val).pack(side="left")
         
  
         btns = BotoesFormulario(scroll, texto_salvar="Salvar produto",
@@ -134,6 +141,7 @@ class TelaNovoProduto(ctk.CTkFrame):
         self._ativo_var.set(p.ativo)
         self._fornecedor.set(p.fornecedor or "")
         self._controla_val.set(bool(getattr(p, 'controla_validade', True)))
+        self._controla_lote.set(bool(getattr(p, 'controla_lote', True)))
  
     def _ao_ler_ean(self, ean: str):
         try:
@@ -178,7 +186,8 @@ class TelaNovoProduto(ctk.CTkFrame):
                     marca           = self._marca.get() or None,
                     fornecedor      = fornecedor,
                     ativo           = self._ativo_var.get(),
-                    controla_validade= self._controla_val.get()
+                    controla_validade= self._controla_val.get(),
+                    controla_lote   = self._controla_lote.get(),
                 )
                 self._banner.sucesso("Produto atualizado com sucesso.")
                 
@@ -191,7 +200,8 @@ class TelaNovoProduto(ctk.CTkFrame):
                     estoque_minimo  = estoque_min,
                     marca           = self._marca.get() or None,
                     fornecedor      = fornecedor,
-                    controla_validade= self._controla_val.get()
+                    controla_validade= self._controla_val.get(),
+                    controla_lote   = self._controla_lote.get(),
                 )
                 self._banner.sucesso("Produto criado com sucesso.")
                 self._limpar()
@@ -213,5 +223,6 @@ class TelaNovoProduto(ctk.CTkFrame):
         self._fornecedor.limpar()
         self._ativo_var.set(True)
         self._controla_val.set(True)
+        self._controla_lote.set(True)
         self._nome.focus()
  

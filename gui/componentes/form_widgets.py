@@ -10,8 +10,9 @@ import logging
 from gui.componentes.tema import (
     COR_AZUL, COR_AZUL_M, COR_CINZA_B, COR_CINZA_E, COR_ERRO, COR_BRANCO, COR_TEXTO,
     COR_TEXTO_SEC, COR_VERDE_BG, COR_VERDE_T, COR_VERM_BG, COR_VERM, COR_AMBER_BG, COR_AMBER_T,
-    COR_VERM_BORDA, FONTE_SECAO, FONTE_CORPO, FONTE_ROTULO, FONTE_AUX, fonte,
+    COR_VERM_BORDA, COR_VERDE_E, FONTE_SECAO, FONTE_CORPO, FONTE_ROTULO, FONTE_AUX, fonte,
 )
+from PIL import Image, ImageDraw
 
 logger= logging.getLogger(__name__)
 
@@ -617,3 +618,83 @@ class FeedbackBanner(ctk.CTkFrame):
         # do tamanho da última mensagem exibida.
         self._lbl.pack_forget()
         self.configure(height=1)
+
+
+# ── Caixa de marcação Sim/Não ─────────────────────────────────────────────────
+
+_ICONE_LADO = 18          # px lógicos (CTkImage acompanha escala e A+/A-)
+_ICONE_FONTE = 72         # desenhado grande e reduzido pelo CTkImage: sai suavizado
+_icones_caixa: dict[bool, ctk.CTkImage] = {}
+
+
+def _icone_caixa(marcada: bool) -> ctk.CTkImage:
+    """Quadrado arredondado: verde com ✓ branco (marcada) ou vermelho com ✕ branco."""
+    if marcada not in _icones_caixa:
+        lado = _ICONE_FONTE
+        img = Image.new("RGBA", (lado, lado), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        d.rounded_rectangle((0, 0, lado - 1, lado - 1), radius=lado // 5,
+                            fill=COR_VERDE_E if marcada else COR_VERM)
+        traco = max(2, lado // 9)
+        if marcada:
+            d.line([(lado * 0.24, lado * 0.52), (lado * 0.43, lado * 0.70),
+                    (lado * 0.77, lado * 0.32)], fill=COR_BRANCO, width=traco, joint="curve")
+        else:
+            m = lado * 0.29
+            d.line([(m, m), (lado - m, lado - m)], fill=COR_BRANCO, width=traco)
+            d.line([(m, lado - m), (lado - m, m)], fill=COR_BRANCO, width=traco)
+        _icones_caixa[marcada] = ctk.CTkImage(light_image=img, dark_image=img,
+                                              size=(_ICONE_LADO, _ICONE_LADO))
+    return _icones_caixa[marcada]
+
+
+class CaixaSimNao(ctk.CTkLabel):
+    """
+    Caixa de marcação com ícone explícito nos dois estados: ✓ verde (marcada) e
+    ✕ vermelho (desmarcada). Mesma interface usada do CTkCheckBox: variable
+    (BooleanVar), configure(state="normal"|"disabled") e cget("state").
+    Travada, continua mostrando o estado e ignora o clique.
+    """
+
+    def __init__(self, master, text: str, variable: tk.BooleanVar,
+                 text_color=COR_TEXTO, font=None, **kwargs):
+        self._var = variable
+        self._estado = "normal"
+        super().__init__(master, text=f"  {text}", image=_icone_caixa(bool(variable.get())),
+                         compound="left", anchor="w", text_color=text_color,
+                         font=font or fonte(FONTE_ROTULO, negrito=True),
+                         cursor="hand2", **kwargs)
+        self._trace = variable.trace_add("write", lambda *_: self._redesenhar())
+        self.bind("<Button-1>", self._alternar)
+        self.bind("<Destroy>", self._ao_destruir, add="+")
+
+    def _alternar(self, _evento=None):
+        if self._estado == "normal":
+            self._var.set(not self._var.get())
+
+    def _redesenhar(self):
+        try:
+            super().configure(image=_icone_caixa(bool(self._var.get())))
+        except tk.TclError:
+            pass
+
+    def _ao_destruir(self, evento):
+        if evento.widget is self and self._trace:
+            try:
+                self._var.trace_remove("write", self._trace)
+            except tk.TclError:
+                pass
+            self._trace = None
+
+    def configure(self, require_redraw=False, **kwargs):
+        if "state" in kwargs:
+            self._estado = kwargs.pop("state")
+            kwargs["cursor"] = "hand2" if self._estado == "normal" else "arrow"
+        if kwargs:
+            super().configure(require_redraw=require_redraw, **kwargs)
+
+    def cget(self, attribute_name: str):
+        if attribute_name == "state":
+            return self._estado
+        return super().cget(attribute_name)
+

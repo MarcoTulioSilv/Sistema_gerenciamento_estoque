@@ -15,7 +15,8 @@ from decimal import Decimal, InvalidOperation
  
 import customtkinter as ctk
 from gui.componentes.form_widgets import (
-    CampoNome, CampoBarras, BotoesFormulario, SecaoFormulario, FeedbackBanner, Campo
+    CampoNome, CampoBarras, BotoesFormulario, SecaoFormulario, FeedbackBanner, Campo,
+    CaixaSimNao,
 )
 from Modulo_02_estoque import EstoqueService, ProdutoRepo, LoteRepo
 from gui.telas.t07c_entrada_danfe import TelaEntradaDANFE
@@ -166,6 +167,7 @@ class TelaEntradaManual(ctk.CTkFrame):
         self._num_lote = Campo(row1, "Número do lote",
                                placeholder="Ex: L2024-0512")
         self._num_lote.grid(row=0, column=0, padx=(0, 8), sticky="ew")
+        self._cor_campo = self._num_lote._widget.cget("fg_color")
         self._nota_fiscal = Campo(row1, "Nota fiscal (NF)", obrigatorio=False,
                                   placeholder="Número da NF física")
         self._nota_fiscal.grid(row=0, column=1, sticky="ew")
@@ -184,14 +186,24 @@ class TelaEntradaManual(ctk.CTkFrame):
                                   opcoes=UNIDADES, largura=160)
         self._unidade.grid(row=0, column=1, sticky="e")
 
-        #check box para validade
+        # Caixas do cadastro: lote e validade independentes (migração 013).
+        # Produto novo: editáveis; produto já cadastrado: refletem o cadastro, travadas.
+        caixas = ctk.CTkFrame(row2, fg_color="transparent")
+        caixas.grid(row=0, column=2, sticky="e", padx=(0, 8))
+        self.controla_lote= ctk.BooleanVar(value=True)
+        self._rap_controla_lote= CaixaSimNao(
+            caixas, text="Possui lote",
+            text_color= COR_AZUL, font= fonte(FONTE_ROTULO, negrito=True),
+            variable= self.controla_lote
+        )
+        self._rap_controla_lote.pack(anchor="w", pady=(0, 4))
         self.controla_val= ctk.BooleanVar(value=True)
-        self._rap_controla_val= ctk.CTkCheckBox(
-            row2, text="Possui validade/lote",
+        self._rap_controla_val= CaixaSimNao(
+            caixas, text="Possui validade",
             text_color= COR_AZUL, font= fonte(FONTE_ROTULO, negrito=True),
             variable= self.controla_val
         )
-        self._rap_controla_val.grid(row=0, column=2, sticky="e", padx=(0,8) )
+        self._rap_controla_val.pack(anchor="w")
         
  
         row3 = ctk.CTkFrame(self._sec2, fg_color="transparent")
@@ -259,20 +271,7 @@ class TelaEntradaManual(ctk.CTkFrame):
  
         if produto:
             # Produto encontrado — exibe card verde
-            self._produto_sel = produto
-            self._lbl_produto.configure(
-                text=(f"  {produto.nome}\n"
-                      f"  ·  Fornecedor: {produto.fornecedor or '—'}"
-                      f"  ·  Estoque mín.: {produto.estoque_minimo}")
-            )
-            self._card_produto.pack(fill="x", padx=14, pady=(0, 8))
-            self._rap_controla_val.configure(state="normal")
-            if getattr(produto, 'controla_validade', True):
-                self.controla_val.set(True)
-            else:
-                self.controla_val.set(False)
-            self._rap_controla_val.configure(state="disabled")
-            self._banner._limpar()
+            self._mostrar_produto(produto)
         else:
             # Produto não encontrado — abre mini-form inline
             self._ean_pendente = ean
@@ -280,6 +279,7 @@ class TelaEntradaManual(ctk.CTkFrame):
             self._rap_nome.limpar()
             self._rap_fornecedor.limpar()
             self._rap_marca.limpar()
+            self._liberar_caixas_cadastro()
             self._frame_cadastro_rapido.pack(fill="x", padx=14, pady=(0, 8))
             self._rap_nome.focus()
  
@@ -301,19 +301,7 @@ class TelaEntradaManual(ctk.CTkFrame):
  
         if produto:
             # Produto encontrado — exibe card verde
-            self._produto_sel = produto
-            self._lbl_produto.configure(
-                text=(f"  {produto.nome}\n"
-                      f"  ·  Fornecedor: {produto.fornecedor or '—'}"
-                      f"  ·  Estoque mín.: {produto.estoque_minimo}")
-            )
-            self._card_produto.pack(fill="x", padx=14, pady=(0, 8))
-            if getattr(produto, 'controla_validade', True):
-                self.controla_val.set(True)
-            else:
-                self.controla_val.set(False)
-            self._rap_controla_val.configure(state="disabled")
-            self._banner._limpar()
+            self._mostrar_produto(produto)
 
     def _buscar_produto_por_id(self, id_: int):
         try:
@@ -327,38 +315,58 @@ class TelaEntradaManual(ctk.CTkFrame):
             self._on_leitura_ean(p.ean)
 
     def _mostrar_produto(self, produto):
-        """Prepara o card verde e desabilita os campos se for item de consumo."""
+        """Card verde do produto + campos do lote conforme o cadastro."""
         self._produto_sel = produto
-        controla_val = getattr(produto, 'controla_validade', True)
-        status_val = "Sim" if controla_val else "Não (Uso Contínuo)"
-        
+        controla_lote = bool(getattr(produto, 'controla_lote', True))
+        controla_val  = bool(getattr(produto, 'controla_validade', True))
+
         self._lbl_produto.configure(
             text=(f"  {produto.nome}\n"
                   f"  ·  Fornecedor: {produto.fornecedor or '—'}  ·  "
-                  f"Estoque mín.: {produto.estoque_minimo}  ·  Rastreabilidade: {status_val}")
+                  f"Estoque mín.: {produto.estoque_minimo}  ·  "
+                  f"Lote: {'Sim' if controla_lote else 'Não'}  ·  "
+                  f"Validade: {'Sim' if controla_val else 'Não'}")
         )
         self._card_produto.pack(fill="x", padx=14, pady=(0, 8))
+        self._refletir_cadastro(produto)
+        self._aplicar_regras_campos(controla_lote, controla_val)
         self._banner._limpar()
-        
-        
-        if not controla_val:
-            self._num_lote.limpar()
-            self._data_venc.limpar()
-            self._data_fab.limpar()
-            
-            for widget in [self._num_lote, self._data_venc, self._data_fab]:
-                widget._widget.configure(state="disabled", fg_color=COR_CINZA_B)
-                
-            self._quantidade.focus() 
-        else:
-            for widget in [self._num_lote, self._data_venc, self._data_fab]:
-                widget._widget.configure(state="normal", fg_color=COR_CINZA_E)
-                
-            if not self._num_lote.get():
-                self._num_lote.focus()
-    
 
- 
+        if controla_lote and not self._num_lote.get():
+            self._num_lote.focus()
+        elif controla_val and not self._data_venc.get():
+            self._data_venc.focus()
+        else:
+            self._quantidade.focus()
+
+    def _refletir_cadastro(self, produto):
+        """Caixas do cadastro mostram o que o produto já tem, travadas."""
+        for caixa in (self._rap_controla_lote, self._rap_controla_val):
+            caixa.configure(state="normal")
+        self.controla_lote.set(bool(getattr(produto, 'controla_lote', True)))
+        self.controla_val.set(bool(getattr(produto, 'controla_validade', True)))
+        for caixa in (self._rap_controla_lote, self._rap_controla_val):
+            caixa.configure(state="disabled")
+
+    def _liberar_caixas_cadastro(self):
+        """Produto novo: caixas editáveis, marcadas por padrão."""
+        for caixa in (self._rap_controla_lote, self._rap_controla_val):
+            caixa.configure(state="normal")
+        self.controla_lote.set(True)
+        self.controla_val.set(True)
+
+    def _aplicar_regras_campos(self, controla_lote: bool, controla_val: bool):
+        """Trava e limpa o campo que o produto não usa; fabricação fica sempre livre."""
+        for campo, usa in ((self._num_lote, controla_lote), (self._data_venc, controla_val)):
+            campo._widget.configure(state="normal", fg_color=self._cor_campo)
+            if not usa:
+                campo.limpar()
+                campo._widget.configure(state="disabled", fg_color=COR_CINZA_B)
+
+    def _liberar_campos_lote(self):
+        for campo in (self._num_lote, self._data_venc, self._data_fab):
+            campo._widget.configure(state="normal", fg_color=self._cor_campo)
+
     # ── Cadastro rápido ───────────────────────────────────────────────────────
  
     def _executar_cadastro_rapido(self):
@@ -378,7 +386,8 @@ class TelaEntradaManual(ctk.CTkFrame):
                 estoque_minimo  = 0,
                 fornecedor      = fornecedor,
                 marca           = marca,
-                controla_validade= self.controla_val.get()
+                controla_validade= self.controla_val.get(),
+                controla_lote   = self.controla_lote.get(),
             )
             self._produto_sel  = produto
             self._ean_pendente = None
@@ -394,14 +403,9 @@ class TelaEntradaManual(ctk.CTkFrame):
  
         # Fecha mini-form e mostra card verde com produto recém-criado
         self._frame_cadastro_rapido.pack_forget()
-        self._lbl_produto.configure(
-            text=(f"  {produto.nome}  ·  "
-                  f"Cadastrado agora — preencha os dados do lote abaixo.")
-        )
-        self._card_produto.pack(fill="x", padx=14, pady=(0, 8))
+        self._mostrar_produto(produto)
         self._banner.sucesso(
             f"Produto '{nome}' cadastrado. Preencha os dados do lote para registrar a entrada.")
-        self._num_lote.focus()
  
     def _cancelar_cadastro_rapido(self):
         self._frame_cadastro_rapido.pack_forget()
@@ -426,27 +430,30 @@ class TelaEntradaManual(ctk.CTkFrame):
         if not self._produto_sel:
             self._banner.erro("Identifique o produto pelo código de barras antes de registrar.")
             return
-        controla_val= getattr(self._produto_sel, 'controla_validade', True)
+        controla_lote= bool(getattr(self._produto_sel, 'controla_lote', True))
+        controla_val = bool(getattr(self._produto_sel, 'controla_validade', True))
 
-        campos_gerais=[self._quantidade.validar(), self._valor_unit.validar()]
-        if controla_val:
-            if not all(campos_gerais+ [self._num_lote.validar(), self._data_venc.validar()]):
-                return
-        else:
-            if not all(campos_gerais):
-                return
+        validos = [self._quantidade.validar(), self._valor_unit.validar()]
+        # Lote e vencimento obrigatórios só para o produto que os usa.
+        if controla_lote and not self._num_lote.get():
+            self._num_lote.erro("Campo obrigatório")
+            validos.append(False)
+        if controla_val and not self._data_venc.get():
+            self._data_venc.erro("Campo obrigatório")
+            validos.append(False)
+        if not all(validos):
+            return
  
         data_venc=None
         data_fab= None
 
-        num_lote_final= ""
+        num_lote_final= self._num_lote.get() if controla_lote else ""
 
         if controla_val:
             data_venc = _parse_date(self._data_venc.get())
             if not data_venc:
                 self._data_venc.erro("Data inválida. Use DD/MM/AAAA.")
                 return
-            num_lote_final=self._num_lote.get()
  
         
         if self._data_fab.get():
@@ -502,13 +509,13 @@ class TelaEntradaManual(ctk.CTkFrame):
         except Exception:
             pass
         
-        lote_msg= f"Lote:{num_lote_final}" if controla_val else f"Item de Consumo salvo como lote: {lote_salvo.num_lote}  com controle interno criado data e hora exata de criaçaõ"
+        lote_msg= (num_lote_final if controla_lote
+                   else f"sem lote — identificador interno {lote_salvo.num_lote}")
         nome_prod = self._produto_sel.nome
         nf        = self._nota_fiscal.get()
-        nf_text   = f".NF{nf}" if nf else""
         self._banner.sucesso(
             f"Entrada registrada: {qtd} unid. de '{nome_prod}' · "
-            f"Lote: {lote_msg} · NF: {nf_text}.{aviso}", 15000
+            f"Lote: {lote_msg} · NF: {nf or '—'}.{aviso}", 15000
         )
  
         # ── Modo lote em lote: oferecer próxima ação ──────────────────────────
@@ -551,13 +558,14 @@ class TelaEntradaManual(ctk.CTkFrame):
         """Limpa apenas o formulário do lote, mantendo ou não o produto selecionado."""
         produto_anterior = self._produto_sel if manter_produto else None
  
-        # Limpa campos do lote
+        # Limpa campos do lote (liberados antes: campo travado não apaga)
+        self._liberar_campos_lote()
         for campo in [self._num_lote, self._nota_fiscal,
                       self._data_fab, self._data_venc,
                       self._quantidade, self._valor_unit]:
             campo.limpar()
         self._lbl_total.configure(text="Valor total: —")
-        self._banner.limpar()
+        self._banner._limpar()
  
         # Remove barra de próxima ação
         for w in self._scroll.winfo_children():
@@ -567,16 +575,14 @@ class TelaEntradaManual(ctk.CTkFrame):
         if manter_produto and produto_anterior:
             # Mantém o produto selecionado — foca direto no lote
             self._produto_sel = produto_anterior
-            self._num_lote.focus()
+            self._mostrar_produto(produto_anterior)
         else:
             # Reinicia a busca de produto
             self._produto_sel = None
             self._card_produto.pack_forget()
             self._ean.limpar()
             
-            for widget in[self._num_lote, self._data_venc, self._data_fab]:
-                widget._widget.configure(state= "normal", fg_color= COR_CINZA_E)
-            
+            self._liberar_campos_lote()
             self._ean.focus()
  
     def _limpar(self):
@@ -585,6 +591,7 @@ class TelaEntradaManual(ctk.CTkFrame):
         self._ean.limpar()
         self._card_produto.pack_forget()
         self._frame_cadastro_rapido.pack_forget()
+        self._liberar_campos_lote()
         for campo in [self._num_lote, self._nota_fiscal, self._data_fab,
                       self._data_venc, self._quantidade, self._valor_unit]:
             campo.limpar()

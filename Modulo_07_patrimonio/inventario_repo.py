@@ -61,10 +61,7 @@ class InventarioRepo:
     @staticmethod
     def buscar_sessao(inventario_id: int) -> Inventario | None:
         with get_read_session() as s:
-            obj = (s.query(Inventario)
-                   .options(joinedload(Inventario.localizacao))
-                   .filter(Inventario.id == inventario_id)
-                   .first())
+            obj = _sessao(s, inventario_id)
             if obj:
                 s.expunge(obj)
             return obj
@@ -216,17 +213,7 @@ class InventarioRepo:
         as sobras). Consultado do banco, não de estado em memória, pra
         refletir leituras de QUALQUER origem (estação ou celular pareado)."""
         with get_read_session() as s:
-            itens = (s.query(InventarioItem)
-                     .options(joinedload(InventarioItem.bem))
-                     .filter(InventarioItem.inventario_id == inventario_id,
-                             InventarioItem.status.in_([
-                                 StatusItemInventarioEnum.encontrado,
-                                 StatusItemInventarioEnum.divergente_local,
-                             ]),
-                             InventarioItem.conferido_em.isnot(None))
-                     .order_by(InventarioItem.conferido_em.desc(), InventarioItem.id.desc())
-                     .limit(limite)
-                     .all())
+            itens = _conferidos_recentes(s, inventario_id, limite)
             s.expunge_all()
             return itens
 
@@ -235,13 +222,43 @@ class InventarioRepo:
         """Outra metade da fonte do log "Últimas leituras" — ver
         listar_conferidos_recentes."""
         with get_read_session() as s:
-            sobras = (s.query(InventarioSobra)
-                      .filter(InventarioSobra.inventario_id == inventario_id)
-                      .order_by(InventarioSobra.registrado_em.desc(), InventarioSobra.id.desc())
-                      .limit(limite)
-                      .all())
+            sobras = _sobras_recentes(s, inventario_id, limite)
             s.expunge_all()
             return sobras
+
+    @staticmethod
+    def painel_coleta(inventario_id: int, max_pendentes: int, max_leituras: int) -> dict | None:
+        """
+        Tudo o que o painel de coleta da T-26 atualiza a cada ciclo, numa
+        ÚNICA sessão — uma conexão do pool por ciclo em vez de uma por
+        consulta: a sessão, as contagens por status, os primeiros
+        `max_pendentes` pendentes (o total vem da contagem, sem carregar os
+        demais), os tokens de dispositivo e as leituras mais recentes.
+        None se a sessão não existe.
+        """
+        with get_read_session() as s:
+            inv = _sessao(s, inventario_id)
+            if inv is None:
+                return None
+            contagem = InventarioRepo.contagem_itens_por_status(s, inventario_id)
+            # Mesmo "total" de resumo_sessao: itens do snapshot, sem as sobras.
+            contagem["total"] = sum(v for k, v in contagem.items() if k != "sobras")
+            dados = {
+                "sessao": inv,
+                "contagem": contagem,
+                "pendentes": (s.query(InventarioItem)
+                              .options(joinedload(InventarioItem.bem))
+                              .filter(InventarioItem.inventario_id == inventario_id,
+                                      InventarioItem.status == StatusItemInventarioEnum.pendente)
+                              .order_by(InventarioItem.id)
+                              .limit(max_pendentes)
+                              .all()),
+                "tokens": _tokens_sessao(s, inventario_id),
+                "conferidos": _conferidos_recentes(s, inventario_id, max_leituras),
+                "sobras": _sobras_recentes(s, inventario_id, max_leituras),
+            }
+            s.expunge_all()
+            return dados
 
     # ─── Itens — escrita (participa da transação do chamador) ──────────────
 
@@ -444,12 +461,7 @@ class InventarioRepo:
     def listar_tokens_sessao(inventario_id: int) -> list[ColetaToken]:
         """Dispositivos pareados na sessão (revogados ou não — o serviço filtra por .valido)."""
         with get_read_session() as s:
-            itens = (s.query(ColetaToken)
-                     .options(joinedload(ColetaToken.localizacao_conferida),
-                              joinedload(ColetaToken.usuario))
-                     .filter(ColetaToken.inventario_id == inventario_id)
-                     .order_by(ColetaToken.criado_em.desc())
-                     .all())
+            itens = _tokens_sessao(s, inventario_id)
             s.expunge_all()
             return itens
 
@@ -532,3 +544,45 @@ class InventarioRepo:
     @staticmethod
     def remover_convite(session, inventario_id: int) -> None:
         session.query(ColetaConvite).filter(ColetaConvite.inventario_id == inventario_id).delete()
+
+
+# ─── Consultas na sessão do chamador ────────────────────────────────────────
+# Compartilhadas entre os métodos que abrem a própria sessão e
+# InventarioRepo.painel_coleta, que faz todas numa só.
+
+def _sessao(s, inventario_id: int) -> Inventario | None:
+    return (s.query(Inventario)
+            .options(joinedload(Inventario.localizacao))
+            .filter(Inventario.id == inventario_id)
+            .first())
+
+
+def _tokens_sessao(s, inventario_id: int) -> list[ColetaToken]:
+    return (s.query(ColetaToken)
+            .options(joinedload(ColetaToken.localizacao_conferida),
+                     joinedload(ColetaToken.usuario))
+            .filter(ColetaToken.inventario_id == inventario_id)
+            .order_by(ColetaToken.criado_em.desc())
+            .all())
+
+
+def _conferidos_recentes(s, inventario_id: int, limite: int) -> list[InventarioItem]:
+    return (s.query(InventarioItem)
+            .options(joinedload(InventarioItem.bem))
+            .filter(InventarioItem.inventario_id == inventario_id,
+                    InventarioItem.status.in_([
+                        StatusItemInventarioEnum.encontrado,
+                        StatusItemInventarioEnum.divergente_local,
+                    ]),
+                    InventarioItem.conferido_em.isnot(None))
+            .order_by(InventarioItem.conferido_em.desc(), InventarioItem.id.desc())
+            .limit(limite)
+            .all())
+
+
+def _sobras_recentes(s, inventario_id: int, limite: int) -> list[InventarioSobra]:
+    return (s.query(InventarioSobra)
+            .filter(InventarioSobra.inventario_id == inventario_id)
+            .order_by(InventarioSobra.registrado_em.desc(), InventarioSobra.id.desc())
+            .limit(limite)
+            .all())

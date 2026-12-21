@@ -14,7 +14,7 @@ Chamado por:
   - EstoqueService.registrar_retirada() → alertar_estoque_baixo()
 """
 import logging
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import func
 from sqlalchemy.orm import joinedload
@@ -26,7 +26,7 @@ from Modulo_06_dados import (
 )
 from Modulo_04_notificacoes.gmail_client import GmailClient
 from Modulo_04_notificacoes.job_log_repo import JobLogRepo
-from fuso_horario import BRASILIA, UTC
+from fuso_horario import inicio_do_dia_utc
 
 logger = logging.getLogger(__name__)
 
@@ -272,12 +272,6 @@ class NotificacaoService:
     # ─────────────────────────────────────────────────────────────────────────
 
     @staticmethod
-    def _inicio_do_dia_utc(dia: date) -> datetime:
-        """Meia-noite de Brasília do dia, em UTC sem fuso (o banco guarda UTC)."""
-        return (datetime.combine(dia, time.min, tzinfo=BRASILIA)
-                .astimezone(UTC).replace(tzinfo=None))
-
-    @staticmethod
     def _marcos_ja_avisados(lote_ids: list[int]) -> set[tuple[int, TipoAlertaEnum]]:
         """(lote, marco) com aviso enviado com sucesso, em qualquer data."""
         if not lote_ids:
@@ -310,7 +304,7 @@ class NotificacaoService:
                     .filter(
                         NotificacaoLog.tipo_alerta == TipoAlertaEnum.vencido,
                         NotificacaoLog.sucesso == True,
-                        NotificacaoLog.enviado_em >= NotificacaoService._inicio_do_dia_utc(date.today()),
+                        NotificacaoLog.enviado_em >= inicio_do_dia_utc(date.today()),
                     )
                     .first()
                 )

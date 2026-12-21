@@ -125,3 +125,27 @@ def get_read_session():
         yield session
     finally:
         session.close()
+
+
+@contextmanager
+def trava_global(nome: str):
+    """
+    Trava entre estações via GET_LOCK do MySQL (sem tabela nem migração).
+    Rende True se esta estação obteve a trava; False se outra a detém
+    (não espera). A trava vale enquanto a conexão do bloco estiver aberta e
+    some sozinha se o processo cair. Uso:
+        with trava_global("sce_notificacoes_diarias") as minha:
+            if minha: ...
+    """
+    with get_engine().connect() as conn:
+        obtida = conn.execute(text("SELECT GET_LOCK(:n, 0)"), {"n": nome}).scalar() == 1
+        try:
+            yield obtida
+        finally:
+            if obtida:
+                try:
+                    conn.execute(text("SELECT RELEASE_LOCK(:n)"), {"n": nome})
+                except Exception as exc:
+                    # Conexão com a trava não pode voltar ao pool: descarta.
+                    logger.warning("Falha ao liberar a trava %s: %s", nome, exc)
+                    conn.invalidate()

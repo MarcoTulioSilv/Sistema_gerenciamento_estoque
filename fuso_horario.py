@@ -57,6 +57,15 @@ def data_local_para_utc(dia: date) -> datetime:
     return datetime.combine(dia, time(12, 0), BRASILIA).astimezone(UTC).replace(tzinfo=None)
 
 
+def inicio_do_dia_utc(dia: date) -> datetime:
+    """Meia-noite de Brasília do dia, em UTC naive — para filtrar "hoje" no banco."""
+    return datetime.combine(dia, time.min, BRASILIA).astimezone(UTC).replace(tzinfo=None)
+
+
+def hoje_brasilia() -> date:
+    return datetime.now(BRASILIA).date()
+
+
 def formatar(dt: datetime | None, padrao_strftime: str, vazio: str = "—") -> str:
     """Atalho para para_horario_brasilia(dt).strftime(padrao_strftime),
     com fallback textual quando dt é None."""

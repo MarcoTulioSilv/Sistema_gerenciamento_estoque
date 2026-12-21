@@ -36,6 +36,7 @@ import argparse
 import importlib
 import logging
 import sys
+import time
 import tkinter as tk
 from pathlib import Path
 
@@ -295,10 +296,23 @@ def _ids_exemplo() -> dict:
     return {"bem": bem[0] if bem else None, "produto": produto[0] if produto else None}
 
 
-def _esperar(raiz, ms):
+def _esperar(raiz, ms, limite_carga_s: float = 20.0):
+    """Roda o laço do Tk por `ms` e, depois, até as cargas em segundo plano
+    (gui.componentes.carga_fundo) chegarem — as telas buscam dados fora da
+    thread do Tk e só desenham a lista quando a resposta volta."""
+    from gui.componentes.carga_fundo import tarefas_pendentes
     fim = {"ok": False}
     raiz.after(ms, lambda: fim.update(ok=True))
     while not fim["ok"]:
+        raiz.update()
+    prazo = time.monotonic() + limite_carga_s
+    while tarefas_pendentes() and time.monotonic() < prazo:
+        raiz.update()
+        time.sleep(0.01)
+    if tarefas_pendentes():
+        logger.warning("cargas ainda pendentes após %.0f s — a medição pode ver 'Carregando...'",
+                       limite_carga_s)
+    for _ in range(5):   # deixa o desenho das linhas (after/idle) terminar
         raiz.update()
 
 

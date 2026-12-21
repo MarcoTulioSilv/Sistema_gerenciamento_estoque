@@ -50,6 +50,10 @@ COR_VERM_BORDA = "#F09595"
 COR_VERM_BORDA_SUAVE = "#E9C9C9"   # contorno de cartão/botão de ação destrutiva
 
 # ── Verdes (sucesso/normal) ───────────────────────────────────────────────
+# Gráficos (gui/componentes/grafico_canvas.py): linhas finas e discretas
+COR_GRAFICO_GRADE = "#E7E6E1"   # grade: um passo fora do branco
+COR_GRAFICO_EIXO  = "#C2C1BB"   # linha de base
+
 COR_VERDE    = "#1D9E75"      # só como cor de ícone/borda — branco sobre ele dá 3,4:1
 COR_VERDE_BG = "#EAF3DE"
 COR_VERDE_T  = "#27500A"

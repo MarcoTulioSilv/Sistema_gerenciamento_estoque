@@ -36,19 +36,15 @@ def _consultar_kpis()->dict:
     try:
         # Saldo via vw_saldo_produtos: exclui vencidos ainda não retirados,
         # inclui lotes "de consumo" sem data_vencimento (soma feita no banco).
-        produtos_ativos = [p for p in EstoqueService.listar_view_produtos() if p.ativo]
-        kpis["produtos_ativos"] = len(produtos_ativos)
+        produtos_view = EstoqueService.listar_view_produtos()
+        kpis["produtos_ativos"] = sum(1 for p in produtos_view if p.ativo)
 
-        # Estoque abaixo do mínimo (produtos ativos)
-        for prod in produtos_ativos:
-            if prod.estoque_minimo <= 0:
-                continue
-            saldo = int(prod.saldo_total) if prod.saldo_total is not None else 0
-            if saldo <= prod.estoque_minimo:
-                kpis["estoque_baixo"] += 1
+        # Estoque abaixo do mínimo — mesma regra do Dashboard (T-22)
+        kpis["estoque_baixo"] = len(EstoqueService.filtrar_abaixo_minimo(produtos_view))
 
-        # Lotes vencidos / vencendo em até 15 dias (cross-produto)
-        for l in EstoqueService.listar_situacao_lotes():
+        # Lotes vencidos / vencendo em até 15 dias — só de produtos ativos,
+        # como no Dashboard (T-22)
+        for l in EstoqueService.listar_situacao_lotes(apenas_produtos_ativos=True):
             if l.data_vencimento is None:
                 continue
             detalhe = f"• {l.produto_nome} (Lote: {l.num_lote}) - Vence em: {l.data_vencimento.strftime('%d/%m/%Y')}"
@@ -153,7 +149,8 @@ class TelaInicio(ctk.CTkFrame):
         lotes_vencidos_raw = []
 
         try:
-            for l in EstoqueService.listar_situacao_lotes():
+            # Mesma população do banner de vencidos (só produtos ativos).
+            for l in EstoqueService.listar_situacao_lotes(apenas_produtos_ativos=True):
                 if l.situacao == "vencido":
                     lotes_vencidos_raw.append({
                         "ean": l.produto_ean,

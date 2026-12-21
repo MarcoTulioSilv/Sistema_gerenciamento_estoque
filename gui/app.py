@@ -697,7 +697,7 @@ class Sidebar(ctk.CTkFrame):
         ("retirada"         ,"Retirada",                      ["admin", "tecnico", "ti"]),
         ("transferencia"    ,"Transferência entre centros",   ["admin", "tecnico", "ti"]),
         ("__label__"        ,"Consulta",                      None),
-        ("posicao"          ,"Posição de Estoque",            ["admin", "tecnico", "ti"]),
+        ("posicao"          ,"Lotes",                         ["admin", "tecnico", "ti"]),
         ("dashboard"        ,"Dashboard",                     ["admin", "ti"]),
         ("__label__"        ,"Relatórios",                    None),
         ("relatorios"       ,"Gerar Relatórios",              ["admin", "ti"]),

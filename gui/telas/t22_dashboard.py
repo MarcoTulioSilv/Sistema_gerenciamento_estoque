@@ -115,9 +115,9 @@ class TelaDashboard(ctk.CTkFrame):
         self._cards: dict[str, "_CardDash"] = {}
         specs = [
             ("vencidos",  "⚠ Lotes vencidos",         COR_VERM,  0, 0),
-            ("vence_7d",  "Vencimento em 2 dias",      COR_VERM,  0, 1),
-            ("vence_15d",  "Vencimento em 7 dias",      COR_AMBER_T, 0, 2),
-            ("vence_30d", "Vencimento em 15 dias",     COR_VERDE_E, 1, 1),
+            ("vence_7d",  "Vencimento em até 7 dias",  COR_VERM,  0, 1),
+            ("vence_15d", "Vencimento em até 15 dias", COR_AMBER_T, 0, 2),
+            ("vence_30d", "Vencimento em até 30 dias", COR_VERDE_E, 1, 1),
             ("normais",   "Situação normal",           COR_VERDE_E, 1, 2),
             ("baixo",     "Estoque abaixo do mínimo",  COR_AMBER_T, 1, 0)]
         

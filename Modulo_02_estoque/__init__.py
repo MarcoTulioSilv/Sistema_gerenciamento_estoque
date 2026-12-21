@@ -10,11 +10,13 @@ from .fefo_selector   import FEFOSelector, PlanoConsumo, ItemPlano
 from .danfe_entry_assistant import DanfeEntryAssistant
 from .sefaz_receiver import DadosSefaz
 from .plano_manual import ItemPlanoManual, PlanoManual
+from .dashboard_service import DashboardService, PERIODOS_DIAS
 __all__ = [
     "EstoqueService",
     "ProdutoRepo", "LoteRepo",
     "NFeParser", "DadosNFe", "ItemNFe",
     "FEFOSelector", "PlanoConsumo", "ItemPlano",
     "DanfeEntryAssistant",
-    "DadosSefaz", "ItemPlanoManual", "PlanoManual"
+    "DadosSefaz", "ItemPlanoManual", "PlanoManual",
+    "DashboardService", "PERIODOS_DIAS",
 ]

@@ -185,6 +185,10 @@ class _CardDash(ctk.CTkFrame):
         super().__init__(master, fg_color=COR_BRANCO, corner_radius=8,
                          border_width=1, border_color= COR_CINZA_B, **kwargs)
         self._cor_titulo=cor_titulo
+        self._titulo_base = titulo
+        # Último conteúdo desenhado: o refresh (30 s) só recria os rótulos
+        # quando a lista muda — cada CTkLabel é uma janela do Windows.
+        self._conteudo = None
 
         self._lbl_titulo= ctk.CTkLabel(
             self, text=titulo, font=fonte(FONTE_ROTULO, negrito=True),
@@ -199,13 +203,15 @@ class _CardDash(ctk.CTkFrame):
         self._scroll.pack(fill="both", expand=True, padx=8, pady=(0,8))
     
     def atualizar(self, itens: list[str]):
-        #Atualiza a lista de itens no card.
+        #Atualiza a lista de itens no card (só se mudou).
+        conteudo = ("lista", tuple(itens))
+        if conteudo == self._conteudo:
+            return
+        self._conteudo = conteudo
         for w in self._scroll.winfo_children():
             w.destroy()
         
-        self._lbl_titulo.configure(
-            text=f"{self._lbl_titulo.cget('text').split('(')[0].strip()} ({len(itens)})"
-        )
+        self._lbl_titulo.configure(text=f"{self._titulo_base} ({len(itens)})")
 
         if not itens:
             ctk.CTkLabel(self._scroll, text="Nenhuma ocorrência.",
@@ -221,7 +227,11 @@ class _CardDash(ctk.CTkFrame):
                          wraplength=280).pack(fill="x", pady=2)
 
     def atualizar_texto(self, *linhas:str):
-        #Versão simples para o card 'Normais'.
+        #Versão simples para o card 'Normais' (só se mudou).
+        conteudo = ("texto", linhas)
+        if conteudo == self._conteudo:
+            return
+        self._conteudo = conteudo
         for w in self._scroll.winfo_children():
             w.destroy()
         for linha in linhas:

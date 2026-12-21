@@ -10,6 +10,7 @@ from datetime import date, datetime
 import customtkinter as ctk
 
 from Modulo_02_estoque import EstoqueService
+from gui.componentes.carga_fundo import CargaFundo
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +77,11 @@ class TelaDashboard(ctk.CTkFrame):
         self._on_navigate= on_navigate
         self._timer= None
         self._refresh_ms= int(os.getenv("DASHBOARD_REFRESH_SEC",30))*1000
+        self._carga = CargaFundo(self)
         self._construir()
+        self._lbl_ts.configure(text="Carregando...")
+        for card in self._cards.values():
+            card.atualizar_texto("Carregando...")
         self._atualizar()
     
     #___Construção________________________________________________________________
@@ -131,7 +136,13 @@ class TelaDashboard(ctk.CTkFrame):
     
     #__________ Atualização______________________________________________________
     def _atualizar(self):
-        dados=_buscar_dados_dashboard()
+        """Busca em segundo plano (CargaFundo); a tela segue com os dados
+        anteriores até a resposta chegar, sem travar a janela."""
+        self._timer = None
+        self._carga.executar("dashboard", _buscar_dados_dashboard, self._aplicar)
+
+    def _aplicar(self, dados: dict):
+        """Desenha os dados recebidos (thread do Tk) e agenda o próximo refresh."""
 
         if dados["erro"]:
             self._lbl_conexao.configure(text="● Desconectado",text_color=COR_VERM)
@@ -161,6 +172,7 @@ class TelaDashboard(ctk.CTkFrame):
     def destroy(self):
         if self._timer:
             self.after_cancel(self._timer)
+        self._carga.cancelar()
         super().destroy()
     
     

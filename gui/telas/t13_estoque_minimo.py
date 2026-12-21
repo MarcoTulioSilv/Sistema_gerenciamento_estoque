@@ -6,6 +6,7 @@ Edição inline — sem abrir nova tela; Salvar por linha (não em lote).
 """
 import logging
 import customtkinter as ctk
+from gui.componentes.carga_fundo import CargaFundo
 from gui.componentes.selecao_linhas import SelecaoLinhas
 from gui.componentes.form_widgets import FeedbackBanner
 from Modulo_02_estoque import EstoqueService
@@ -41,6 +42,8 @@ class TelaEstoqueMinimo(ctk.CTkFrame):
         self._on_navigate = on_navigate
         self._dados: list[dict] = []
         self._linhas: list[dict] = []
+        self._dados_prontos = False
+        self._carga = CargaFundo(self)
         self._construir()
         self._carregar()
 
@@ -115,8 +118,22 @@ class TelaEstoqueMinimo(ctk.CTkFrame):
         Exclui lotes vencidos ainda não retirados do estoque; inclui lotes
         "de consumo" sem data_vencimento.
         """
+        self._dados_prontos = False
+        for w in self._scroll.winfo_children():
+            w.destroy()
+        ctk.CTkLabel(self._scroll, text="Carregando...", text_color=COR_TEXTO_AUX,
+                     font=fonte(FONTE_CORPO)).pack(pady=24)
+        # Busca em segundo plano (CargaFundo): a janela não trava esperando o banco.
+        self._carga.executar("produtos", EstoqueService.listar_view_produtos,
+                             self._ao_carregar, self._falha_carga)
+
+    def _falha_carga(self, exc: Exception):
+        logger.error("Erro ao carregar produtos: %s", exc)
+        self._banner.erro(f"Erro ao carregar produtos: {exc}")
+
+    def _ao_carregar(self, produtos_view):
         try:
-            produtos = [p for p in EstoqueService.listar_view_produtos() if p.ativo]
+            produtos = [p for p in produtos_view if p.ativo]
             dados = [
                 {
                     "id":             p.id,
@@ -128,12 +145,15 @@ class TelaEstoqueMinimo(ctk.CTkFrame):
             ]
             dados.sort(key=lambda d: d["nome"])
             self._dados = dados
-            self._renderizar(dados)
+            self._dados_prontos = True
+            self._filtrar()   # aplica o que foi digitado durante a carga
         except Exception as exc:
             logger.error("Erro ao carregar produtos: %s", exc)
             self._banner.erro(f"Erro ao carregar produtos: {exc}")
 
     def _filtrar(self):
+        if not self._dados_prontos:
+            return   # segue "Carregando..."; o filtro se aplica quando a lista chegar
         busca  = self._entry_busca.get().lower()
        
         filtrados = [
@@ -144,7 +164,8 @@ class TelaEstoqueMinimo(ctk.CTkFrame):
 
     def _limpar_filtros(self):
         self._entry_busca.delete(0, "end")
-        self._renderizar(self._dados)
+        if self._dados_prontos:
+            self._renderizar(self._dados)
 
     # ── Renderização ──────────────────────────────────────────────────────────
 
@@ -235,6 +256,7 @@ class TelaEstoqueMinimo(ctk.CTkFrame):
     
     def limpar_memoria(self):
         """Esvazia os dicionários e listas de cache de estoque."""
+        self._carga.cancelar()
         if hasattr(self, '_dados') and self._dados is not None:
             self._dados.clear()
             self._dados = None

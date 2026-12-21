@@ -6,6 +6,7 @@ import logging
 import customtkinter as ctk
 from Modulo_02_estoque import EstoqueService
 
+from gui.componentes.carga_fundo import CargaFundo
 from gui.componentes.tabela_canvas import TabelaCanvas, Coluna, Texto, Selo, Botao, Botoes
 
 logger= logging.getLogger(__name__)
@@ -50,6 +51,10 @@ class TelaProdutos(ctk.CTkFrame):
         self._lista_filtrada_atual = [] 
         self._carregando_pagina = False 
         self._timer_scroll = None
+        self._dados_completos = []
+        self._dados_prontos = False      # a lista do banco já chegou?
+        self._estado_pendente = None     # restaurar_estado pedido antes de a lista chegar
+        self._carga = CargaFundo(self)
         self._construir()
         self._carregar_todos()
         self._monitorar_scroll()
@@ -98,10 +103,20 @@ class TelaProdutos(ctk.CTkFrame):
         self._tabela.pack(fill="both", expand=True, padx=16, pady=(10, 16))
 
     def _carregar_todos(self):
+        """Busca os produtos em segundo plano (CargaFundo); a tela abre na hora
+        com "Carregando..." e os filtros já usáveis."""
+        self._dados_prontos = False
+        self._tabela.mostrar_mensagem("Carregando...")
+        self._carga.executar("produtos", EstoqueService.listar_view_produtos,
+                             self._ao_carregar, self._falha_carga)
+
+    def _falha_carga(self, exc: Exception):
+        logger.error("Erro ao carregar produtos pela View: %s", exc)
+        self._ao_carregar([])
+
+    def _ao_carregar(self, produtos_view):
         self._dados_completos = []
         try:
-            produtos_view = EstoqueService.listar_view_produtos()
-            
             for p in produtos_view:
                 saldo = int(p.saldo_total) if p.saldo_total is not None else 0
                 
@@ -120,10 +135,19 @@ class TelaProdutos(ctk.CTkFrame):
             logger.error("Erro ao carregar produtos pela View: %s", exc)
             self._dados_completos = []
 
-        # Aplica os filtros padrão e aciona a paginação para desenhar a tela
-        self._filtrar()
+        # Aplica os filtros (inclusive o que foi digitado durante a carga) ou o
+        # estado guardado pela navegação, e aciona a paginação.
+        self._dados_prontos = True
+        if self._estado_pendente is not None:
+            estado, self._estado_pendente = self._estado_pendente, None
+            self.restaurar_estado(estado)
+        else:
+            self._filtrar()
+
     def _filtrar(self, event=None):
         """Filtra apenas na memória (super rápido), sem ir ao banco de dados."""
+        if not self._dados_prontos:
+            return   # segue "Carregando..."; o filtro se aplica quando a lista chegar
         busca = self._entry_busca.get().lower().strip()
         filtro_selecionado = self._opt_lista.get()
 
@@ -219,6 +243,9 @@ class TelaProdutos(ctk.CTkFrame):
 
     def restaurar_estado(self, estado: dict):
         """Reaplica filtros, páginas carregadas e posição da rolagem."""
+        if not self._dados_prontos:
+            self._estado_pendente = estado   # aplicado em _ao_carregar
+            return
         self._entry_busca.delete(0, "end")
         self._entry_busca.insert(0, estado["busca"])
         if estado["situacao"] in self._opt_lista.cget("values"):
@@ -245,6 +272,7 @@ class TelaProdutos(ctk.CTkFrame):
         if self._timer_scroll is not None:
             self.after_cancel(self._timer_scroll)
             self._timer_scroll = None
+        self._carga.cancelar()
     
     def _agendar_filtro(self, event=None):
         """Espera o usuário parar de digitar por 400ms antes de travar a tela renderizando."""

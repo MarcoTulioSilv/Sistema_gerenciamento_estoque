@@ -27,6 +27,7 @@ from PIL import Image
 
 from fuso_horario import formatar
 from gui.componentes.form_widgets import CampoBarras, FeedbackBanner
+from gui.componentes.carga_fundo import CargaFundo
 from gui.componentes.tabela_canvas import TabelaCanvas, Coluna, Texto, Selo, Botao, Botoes
 from Modulo_07_patrimonio import (
     PatrimonioService, InventarioService, PatrimonioError,
@@ -81,6 +82,7 @@ class TelaInventario(ctk.CTkFrame):
         self._usuario = usuario
         self._on_navigate = on_navigate
         self._servico = InventarioService()
+        self._carga = CargaFundo(self)
         self._patrimonio = PatrimonioService()
         self._pode_gerenciar = usuario.perfil.value in _PODE_GERENCIAR
 
@@ -112,6 +114,7 @@ class TelaInventario(ctk.CTkFrame):
     # ── Infra comum ──────────────────────────────────────────────────────────
 
     def _limpar_conteudo(self):
+        self._carga.cancelar()   # resposta pendente não chega a widgets já destruídos
         self._fechar_painel()
         if self._timer_poll is not None:
             self.after_cancel(self._timer_poll)
@@ -512,6 +515,9 @@ class TelaInventario(ctk.CTkFrame):
                          command=self._confirmar_cancelar_sessao).pack(fill="x", pady=(12, 0))
 
         self._assinaturas = {}   # parte do painel -> dados já desenhados
+        for card in (self._card_pendentes, self._card_dispositivos, self._frame_log):
+            ctk.CTkLabel(card, text="Carregando...", text_color=COR_TEXTO_AUX,
+                         font=fonte(FONTE_CORPO)).pack(padx=14, pady=12)
         self._atualizar_painel()
         self._exibir_qr_convite()
         self._campo_leitura.focus()
@@ -521,32 +527,45 @@ class TelaInventario(ctk.CTkFrame):
         self._timer_poll = self.after(_INTERVALO_POLL_MS, self._poll)
 
     def _poll(self):
-        self._atualizar_painel()
+        # Rede lenta: se a resposta do ciclo anterior ainda não chegou, não
+        # empilha outra consulta — só reagenda.
+        if not self._carga.ocupada("painel"):
+            self._atualizar_painel()
         self._agendar_poll()
 
     def _atualizar_painel(self):
         """
         Progresso, pendentes, dispositivos e log numa consulta só
-        (InventarioService.painel_coleta). Chamado pelo poll, logo após uma
-        leitura na estação e ao revogar pareamentos. Cada parte só é
-        redesenhada se os dados mudaram desde o último desenho — na maioria
-        dos ciclos nada muda e nenhum widget é recriado.
+        (InventarioService.painel_coleta), em segundo plano (CargaFundo):
+        a janela e o campo de leitura não travam enquanto o banco responde.
+        Chamado pelo poll, logo após uma leitura na estação e ao revogar
+        pareamentos — nesses dois casos a consulta nova substitui a que
+        estiver pendente, que começou antes da mudança.
         """
-        try:
-            painel = self._servico.painel_coleta(
-                self._sessao_id, self._usuario.id,
-                max_pendentes=_MAX_PENDENTES_VISIVEIS, max_leituras=_MAX_LOG_LEITURAS)
-        except PatrimonioError as exc:
+        sessao_id, usuario_id = self._sessao_id, self._usuario.id
+        self._carga.executar(
+            "painel",
+            lambda: self._servico.painel_coleta(
+                sessao_id, usuario_id,
+                max_pendentes=_MAX_PENDENTES_VISIVEIS, max_leituras=_MAX_LOG_LEITURAS),
+            self._aplicar_painel, self._falha_painel)
+
+    def _falha_painel(self, exc: Exception):
+        if isinstance(exc, PatrimonioError):
             self._banner.erro(str(exc))
             return
-        except Exception as exc:
-            # Ex.: queda de conexão. O poll continua no próximo ciclo em vez
-            # de parar de vez (a exceção subia para o Tk e o after não era
-            # reagendado).
-            logger.error("Erro ao atualizar o painel de coleta: %s", exc)
-            self._banner.erro(f"Erro ao atualizar o painel de coleta: {exc}")
-            return
+        # Ex.: queda de conexão. O poll segue tentando no próximo ciclo.
+        logger.error("Erro ao atualizar o painel de coleta: %s", exc)
+        self._banner.erro(f"Erro ao atualizar o painel de coleta: {exc}")
 
+    def _aplicar_painel(self, painel):
+        """
+        Desenha o painel recebido (thread do Tk). Cada parte só é redesenhada
+        se os dados mudaram desde o último desenho — na maioria dos ciclos
+        nada muda e nenhum widget é recriado.
+        """
+        if self._estagio_num != 2:
+            return   # saiu da coleta enquanto a consulta voltava
         resumo = painel.resumo
         partes = {
             "progresso": ((resumo.conferidos, resumo.total_esperado),
@@ -1002,6 +1021,7 @@ class TelaInventario(ctk.CTkFrame):
 
     def limpar_memoria(self):
         """Chamado pelo app.py ao sair da tela para esvaziar a RAM."""
+        self._carga.cancelar()
         self._fechar_painel()
         if self._timer_poll is not None:
             self.after_cancel(self._timer_poll)

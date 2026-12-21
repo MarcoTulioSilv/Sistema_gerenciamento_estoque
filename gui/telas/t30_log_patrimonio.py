@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta
 import customtkinter as ctk
 
 from fuso_horario import formatar
+from gui.componentes.carga_fundo import CargaFundo
 from gui.componentes.calendario import adicionar_calendario_periodo
 from gui.componentes.form_widgets import FeedbackBanner
 from gui.componentes.tabela_canvas import TabelaCanvas, Coluna, Texto
@@ -80,6 +81,8 @@ class TelaLogPatrimonio(ctk.CTkFrame):
         self._lista_filtrada_atual = []
         self._carregando_pagina = False
         self._timer_scroll = None
+        self._dados_prontos = False
+        self._carga = CargaFundo(self)
         self._construir()
         self._carregar()
         self._monitorar_scroll()
@@ -169,22 +172,25 @@ class TelaLogPatrimonio(ctk.CTkFrame):
             self._banner.erro("Data inicial deve ser anterior à data final.")
             return
 
-        try:
-            ini_dt = datetime.combine(dt_ini, datetime.min.time())
-            fim_dt = datetime.combine(dt_fim, datetime.max.time())
-            # Sem tipo_evento aqui de propósito — o filtro de tipo é
-            # client-side sobre self._linhas (ver _filtrar), evita
-            # re-consultar o banco a cada troca no menu de tipo.
-            eventos = self._servico.listar_log_periodo(self._usuario.id, ini_dt, fim_dt)
-        except PatrimonioError as exc:
-            logger.error("Erro ao carregar log de patrimônio: %s", exc)
-            self._banner.erro(f"Erro ao carregar: {exc}")
-            return
-        except Exception as exc:
-            logger.error("Erro ao carregar log de patrimônio: %s", exc)
-            self._banner.erro(f"Erro ao carregar: {exc}")
-            return
+        ini_dt = datetime.combine(dt_ini, datetime.min.time())
+        fim_dt = datetime.combine(dt_fim, datetime.max.time())
+        usuario_id = self._usuario.id
+        self._dados_prontos = False
+        self._tabela.mostrar_mensagem("Carregando...")
+        # Sem tipo_evento aqui de propósito — o filtro de tipo é
+        # client-side sobre self._linhas (ver _filtrar), evita
+        # re-consultar o banco a cada troca no menu de tipo.
+        # Busca em segundo plano (CargaFundo): a janela não trava esperando o banco.
+        self._carga.executar(
+            "log", lambda: self._servico.listar_log_periodo(usuario_id, ini_dt, fim_dt),
+            self._ao_carregar, self._falha_carga)
 
+    def _falha_carga(self, exc: Exception):
+        logger.error("Erro ao carregar log de patrimônio: %s", exc)
+        self._banner.erro(f"Erro ao carregar: {exc}")
+        self._tabela.mostrar_mensagem("Não foi possível carregar o log.")
+
+    def _ao_carregar(self, eventos):
         linhas = [
             {
                 "data_hora": e.criado_em,
@@ -198,9 +204,12 @@ class TelaLogPatrimonio(ctk.CTkFrame):
         ]
         linhas.sort(key=lambda x: x["_sort_dt"], reverse=True)
         self._linhas = linhas
-        self._filtrar()
+        self._dados_prontos = True
+        self._filtrar()   # aplica busca e tipo escolhidos durante a carga
 
     def _filtrar(self):
+        if not self._dados_prontos:
+            return   # segue "Carregando..."; o filtro se aplica quando o log chegar
         busca = self._entry_busca.get().lower()
         tipo_sel = self._opt_tipo.get()
         tipos_aceitos = _FILTRO_TIPO.get(tipo_sel)
@@ -268,6 +277,7 @@ class TelaLogPatrimonio(ctk.CTkFrame):
 
     def limpar_memoria(self):
         """Limpa os registros de log baixados do banco."""
+        self._carga.cancelar()
         if hasattr(self, '_linhas') and self._linhas is not None:
             self._linhas.clear()
             self._linhas = None

@@ -12,6 +12,7 @@ import customtkinter as ctk
 from datetime import date
 from tkinter import filedialog
 
+from gui.componentes.carga_fundo import CargaFundo
 from gui.componentes.form_widgets import FeedbackBanner
 from gui.componentes.seletor_impressora import SeletorImpressora
 from gui.componentes.tabela_canvas import (
@@ -91,6 +92,9 @@ class TelaBensPatrimoniais(ctk.CTkFrame):
         self._timer_scroll = None
         self._painel_impressora = None
         self._pode_visualizar_layout = usuario.perfil.value == "ti"
+        self._dados_prontos = False      # bens e localizações já chegaram do banco?
+        self._estado_pendente = None     # restaurar_estado pedido antes de os dados chegarem
+        self._carga = CargaFundo(self)
         self._construir()
         self._carregar()
         self._monitorar_scroll()
@@ -202,26 +206,43 @@ class TelaBensPatrimoniais(ctk.CTkFrame):
     # ── Dados ─────────────────────────────────────────────────────────────────
 
     def _carregar(self):
-        try:
-            self._localizacoes = self._servico.listar_localizacoes(self._usuario.id)
-            labels = ["Todas as localizações"] + [loc.nome_completo for loc in self._localizacoes]
-            self._opt_localizacao.configure(values=labels)
+        """Busca localizações e bens em segundo plano (CargaFundo); a tela abre
+        na hora com "Carregando..." e os filtros já usáveis."""
+        usuario_id = self._usuario.id
 
-            self._bens = self._servico.listar_bens_com_manutencao(
-                self._usuario.id, FiltroBens(apenas_ativos=False))
-        except PatrimonioError as exc:
-            logger.error("Erro ao carregar bens patrimoniais: %s", exc)
+        def buscar():
+            localizacoes = self._servico.listar_localizacoes(usuario_id)
+            bens = self._servico.listar_bens_com_manutencao(usuario_id, FiltroBens(apenas_ativos=False))
+            return localizacoes, bens
+
+        self._dados_prontos = False
+        self._tabela.mostrar_mensagem("Carregando...")
+        self._carga.executar("bens", buscar, self._ao_carregar, self._falha_carga)
+
+    def _falha_carga(self, exc: Exception):
+        logger.error("Erro ao carregar bens patrimoniais: %s", exc)
+        if isinstance(exc, PatrimonioError):
             self._banner.erro(str(exc))
-            return
-        except Exception as exc:
-            logger.error("Erro ao carregar bens patrimoniais: %s", exc)
+        else:
             self._banner.erro(f"Erro ao carregar bens: {exc}")
-            return
+        self._tabela.mostrar_mensagem("Não foi possível carregar os bens.")
 
+    def _ao_carregar(self, resultado):
+        self._localizacoes, self._bens = resultado
+        labels = ["Todas as localizações"] + [loc.nome_completo for loc in self._localizacoes]
+        self._opt_localizacao.configure(values=labels)
+
+        self._dados_prontos = True
+        if self._estado_pendente is not None:
+            estado, self._estado_pendente = self._estado_pendente, None
+            self.restaurar_estado(estado)
+            return
         self._opt_situacao.set("Ativos")
         self._filtrar()
 
     def _filtrar(self):
+        if not self._dados_prontos:
+            return   # segue "Carregando..."; o filtro se aplica quando os bens chegarem
         busca = self._entry_busca.get().lower().strip()
         loc_label = self._opt_localizacao.get()
         situacao_opt = self._opt_situacao.get()
@@ -495,6 +516,9 @@ class TelaBensPatrimoniais(ctk.CTkFrame):
 
     def restaurar_estado(self, estado: dict):
         """Reaplica filtros, seleção, páginas carregadas e posição da rolagem."""
+        if not self._dados_prontos:
+            self._estado_pendente = estado   # aplicado em _ao_carregar
+            return
         self._entry_busca.delete(0, "end")
         self._entry_busca.insert(0, estado["busca"])
         # Um valor que deixou de existir (localização desativada) cai no padrão.
@@ -522,6 +546,7 @@ class TelaBensPatrimoniais(ctk.CTkFrame):
 
     def limpar_memoria(self):
         """Chamado pelo app.py ao sair da tela para esvaziar a RAM."""
+        self._carga.cancelar()
         if self._painel_impressora is not None:
             self._painel_impressora.destroy()
             self._painel_impressora = None

@@ -255,9 +255,11 @@ class TabelaCanvas(ctk.CTkFrame):
     def _aplicar_rolagem_pendente(self):
         if self._rolagem_pendente is None or not self._larguras_validas() or self._timer is not None:
             return   # o _layout aplica quando terminar
+        # Lê antes do update_idletasks: ele pode rodar outra chamada agendada,
+        # que zera o pendente (yview_moveto(None) é erro do Tcl).
+        fracao, self._rolagem_pendente = self._rolagem_pendente, None
         self._corpo.update_idletasks()
-        self._corpo.yview_moveto(self._rolagem_pendente)
-        self._rolagem_pendente = None
+        self._corpo.yview_moveto(fracao)
 
     def definir_marcador_cabecalho(self, marcado: bool):
         self._marcado_cab = marcado

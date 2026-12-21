@@ -88,7 +88,8 @@ class EstoqueService:
         descricao: str          = None,
         marca: str              = None,
         fornecedor: str         = None,
-        controla_validade: bool = True
+        controla_validade: bool = True,
+        controla_lote: bool     = True,
     ):
         # Validações
         if not nome or not nome.strip():
@@ -109,7 +110,8 @@ class EstoqueService:
             marca           = marca.strip() if marca else None,
             fornecedor   = fornecedor,
             ativo           = True,
-            controla_validade= controla_validade
+            controla_validade= controla_validade,
+            controla_lote   = controla_lote,
         )
         produto = ProdutoRepo.criar(dados)
         logger.info("Produto criado: %s [EAN %s]", produto.nome, produto.ean)
@@ -159,10 +161,19 @@ class EstoqueService:
 
         lote_limpo= num_lote.strip() if num_lote and num_lote.strip() else ""
 
+        # Regras do cadastro do produto (lote e validade são independentes).
+        produto = ProdutoRepo.buscar_por_id(produto_id)
+        if not produto:
+            raise ValueError(f"Produto {produto_id} não encontrado.")
+        if getattr(produto, "controla_lote", True) and not lote_limpo:
+            raise ValueError("Número do lote é obrigatório para este produto.")
+        if getattr(produto, "controla_validade", True) and not data_vencimento:
+            raise ValueError("Data de vencimento é obrigatória para este produto.")
+
         if not lote_limpo:
             agora_str= datetime.now().strftime("%Y%m%d-%H%M%S")
             lote_limpo= f"SL-{agora_str}"
-            logger.info("produto de consumo sem lote detectado. Lote criado: %s", lote_limpo)
+            logger.info("produto sem lote detectado. Identificador interno criado: %s", lote_limpo)
 
         dados = dict(
             produto_id         = produto_id,
@@ -183,7 +194,7 @@ class EstoqueService:
         lote = LoteRepo.criar(dados)
         logger.info(
             "Entrada manual registrada: produto_id=%s lote=%s qtd=%s nf=%s",
-            produto_id, num_lote, quantidade, nf_limpa or "(sem NF)",
+            produto_id, lote_limpo, quantidade, nf_limpa or "(sem NF)",
         )
         return lote
     

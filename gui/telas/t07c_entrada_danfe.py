@@ -647,7 +647,7 @@ class TelaEntradaDANFE(ctk.CTkFrame):
 
         self._lbl_produto.configure(
             text=(f"  {produto.nome}\n"
-                 "·  Fornecedor: {produto.fornecedor or '—'}  ·  "
+                 f"  ·  Fornecedor: {produto.fornecedor or '—'}  ·  "
                   f"Estoque mín.: {produto.estoque_minimo} . Rastreabilidade: {status_val}")
         )
         self._card_produto.pack(fill="x", padx=14, pady=(0, 8))
@@ -660,7 +660,7 @@ class TelaEntradaDANFE(ctk.CTkFrame):
 
             for widget in[self._num_lote, self._data_venc, self._data_fab]:
                 widget._widget.configure(state="disabled", fg_color=COR_CINZA_E)
-            self._quantidade.focus
+            self._quantidade.focus()
         else:
             for widget in [self._num_lote, self._data_venc, self._data_fab]:
                 widget._widget.configure(state="normal", fg_color=COR_CINZA_E)
@@ -746,9 +746,9 @@ class TelaEntradaDANFE(ctk.CTkFrame):
             
             if self._data_fab.get():
                 data_fab = _parse_date(self._data_fab.get())
-            if not data_fab:
-                self._data_fab.erro("Data inválida. Use DD/MM/AAAA.")
-                return
+                if not data_fab:
+                    self._data_fab.erro("Data inválida. Use DD/MM/AAAA.")
+                    return
 
         
         try:

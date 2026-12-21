@@ -128,6 +128,8 @@ class Produto(Base):
     criado_em:        Mapped[datetime]              = mapped_column(DateTime, nullable=False, default=func.now())
     lotes:            Mapped[list["Lote"]]          = relationship(back_populates="produto", order_by="Lote.data_vencimento")
     controla_validade: Mapped[bool]                 = mapped_column(Boolean, default= True, nullable=False)
+    # Migração 013: lote separado da validade (produto pode ter um sem o outro).
+    controla_lote:     Mapped[bool]                 = mapped_column(Boolean, default= True, nullable=False)
 
     def __repr__(self):
         return f"<Produto {self.id}: {self.nome} [{self.ean}]>"

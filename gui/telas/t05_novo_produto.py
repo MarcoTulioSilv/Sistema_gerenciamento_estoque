@@ -133,7 +133,7 @@ class TelaNovoProduto(ctk.CTkFrame):
         self._marca.set(p.marca or "")
         self._ativo_var.set(p.ativo)
         self._fornecedor.set(p.fornecedor or "")
-        self._controla_val.set(getattr(p,'controla_validadae',True))
+        self._controla_val.set(bool(getattr(p, 'controla_validade', True)))
  
     def _ao_ler_ean(self, ean: str):
         try:

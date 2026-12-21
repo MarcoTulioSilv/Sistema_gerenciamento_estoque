@@ -9,6 +9,7 @@ import customtkinter as ctk
 
 from Modulo_02_estoque import EstoqueService
 from gui.componentes.form_widgets import FeedbackBanner, botao_voltar_se_houver
+from gui.componentes.carga_fundo import CargaFundo
 from gui.componentes.tabela_canvas import TabelaCanvas, Coluna, Texto, Selo, Botao, Botoes
 
 logger= logging.getLogger(__name__)
@@ -68,6 +69,9 @@ class TelaPosicaoEstoque(ctk.CTkFrame):
         self._lista_filtrada_atual = [] 
         self._carregando_pagina = False 
         self._timer_scroll = None
+        self._dados_prontos = False      # os lotes já chegaram do banco?
+        self._estado_pendente = None     # restaurar_estado pedido antes de os lotes chegarem
+        self._carga = CargaFundo(self)
         self._construir()
         self._carregar()
         self._monitorar_scroll()
@@ -135,32 +139,49 @@ class TelaPosicaoEstoque(ctk.CTkFrame):
     
     #___________Dados___________________________________________________________________
     def _carregar(self):
-        try:
+        """Busca os lotes em segundo plano (CargaFundo); a tela abre na hora
+        com "Carregando..." e os filtros já usáveis."""
+        produto_id = self._produto_id
+
+        def buscar():
             nome_produto_filtro = ""
-            if self._produto_id:
-                produto_ref = EstoqueService.buscar_produto_por_id(self._produto_id)
+            if produto_id:
+                produto_ref = EstoqueService.buscar_produto_por_id(produto_id)
                 if produto_ref:
                     nome_produto_filtro = produto_ref.nome
-
-            lotes = EstoqueService.listar_situacao_lotes(produto_id=self._produto_id)
             # apenas_com_saldo=True (padrão) já exclui lotes esgotados na origem.
-            self._linhas = [
-                (dto, _SITUACAO_LABEL.get(dto.situacao, "Normal"))
-                for dto in lotes
-            ]
+            return nome_produto_filtro, EstoqueService.listar_situacao_lotes(produto_id=produto_id)
 
-        except Exception as exc:
-            logger.error("Erro ao carregar posição estoque: %s", exc)
-            self._banner.erro(str(exc))
-            return
-        
+        self._dados_prontos = False
+        self._tabela.mostrar_mensagem("Carregando...")
+        self._lbl_rodape.configure(text="")
+        self._carga.executar("lotes", buscar, self._ao_carregar, self._falha_carga)
+
+    def _falha_carga(self, exc: Exception):
+        logger.error("Erro ao carregar posição estoque: %s", exc)
+        self._banner.erro(str(exc))
+        self._erro_na_tela(str(exc))
+
+    def _ao_carregar(self, resultado):
+        nome_produto_filtro, lotes = resultado
+        self._linhas = [
+            (dto, _SITUACAO_LABEL.get(dto.situacao, "Normal"))
+            for dto in lotes
+        ]
         if nome_produto_filtro:
             self._entry_busca.delete(0, "end")
             self._entry_busca.insert(0, nome_produto_filtro)
 
-        self._filtrar()
+        self._dados_prontos = True
+        if self._estado_pendente is not None:
+            estado, self._estado_pendente = self._estado_pendente, None
+            self.restaurar_estado(estado)
+        else:
+            self._filtrar()
     
     def _filtrar(self):
+        if not self._dados_prontos:
+            return   # segue "Carregando..."; o filtro se aplica quando os lotes chegarem
         busca = self._entry_busca.get().lower().strip()
         centro = self._opt_centro.get()
         situacao = self._opt_situacao.get()
@@ -283,6 +304,9 @@ class TelaPosicaoEstoque(ctk.CTkFrame):
 
     def restaurar_estado(self, estado: dict):
         """Reaplica filtros, páginas carregadas e posição da rolagem."""
+        if not self._dados_prontos:
+            self._estado_pendente = estado   # aplicado em _ao_carregar
+            return
         self._entry_busca.delete(0, "end")
         self._entry_busca.insert(0, estado["busca"])
         for opcao, chave in ((self._opt_centro, "centro"), (self._opt_situacao, "situacao")):
@@ -303,6 +327,7 @@ class TelaPosicaoEstoque(ctk.CTkFrame):
         if self._timer_scroll is not None:
             self.after_cancel(self._timer_scroll)
             self._timer_scroll = None
+        self._carga.cancelar()
 
     def _agendar_filtro(self, event=None):
         #timer para usuario digitar 

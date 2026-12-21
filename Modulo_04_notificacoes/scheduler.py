@@ -11,6 +11,16 @@ Design (conforme DAS 5.2):
   - Falha em qualquer alerta individual não interrompe os demais.
   - job_log registra cada execução (sucesso ou falha).
 
+Várias estações (o agendador roda em cada SCE aberto):
+  - Cada job roda sob uma trava do MySQL (trava_global): se outra estação
+    já está executando, esta desiste na hora.
+  - Antes de executar, confere no job_log se o job já rodou hoje com
+    sucesso (dia de Brasília); se sim, não repete.
+  - Ao abrir, a estação recupera o que ficou para trás no dia: se o
+    horário já passou e ninguém executou (nenhum SCE aberto na hora),
+    executa agora. Só o próprio dia — o que não rodou em dias anteriores
+    (ex.: relatório semanal de segunda aberto só na terça) não é recuperado.
+
 Uso em main.py / app.py:
     from Modulo_04_notificacoes.scheduler import NotificacaoScheduler
     scheduler = NotificacaoScheduler()
@@ -19,16 +29,23 @@ Uso em main.py / app.py:
     scheduler.parar()            # chamado no shutdown da aplicação
 """
 import logging
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, time, timedelta
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.date import DateTrigger
+from fuso_horario import BRASILIA, hoje_brasilia, inicio_do_dia_utc
 from Modulo_04_notificacoes import NotificacaoService
-from Modulo_06_dados import get_read_session, Configuracao, RelatorioAgendamento, get_session
+from Modulo_04_notificacoes.job_log_repo import JobLogRepo
+from Modulo_06_dados import (
+    get_read_session, Configuracao, RelatorioAgendamento, trava_global,
+)
 
 logger = logging.getLogger(__name__)
 
 _JOB_ID = "notificacoes_diarias"
+_ATRASO_RECUPERACAO_S = 30      # espera a abertura do app antes de recuperar o dia
+_TOLERANCIA_ATRASO_S = 3600     # job que acorda atrasado (máquina suspensa) ainda roda
 
 
 class NotificacaoScheduler:
@@ -49,15 +66,18 @@ class NotificacaoScheduler:
 
         # 1. Adiciona o Job diário de Notificações Vitais (lotes vencendo/vencidos)
         h, m = self._ler_horario_configurado()
-        self._scheduler.add_job(
-            _executar_job_notificacoes,
-            CronTrigger(hour=h, minute=m),
-            id=_JOB_ID,
-            replace_existing=True
-        )
+        self._registrar_job(h, m)
         
         # 2. Varre o banco e adiciona os jobs dos Relatórios configurados
         self.atualizar_relatorios_em_tempo_real()
+
+        # 3. Recupera o que ficou para trás hoje (nenhum SCE aberto no horário)
+        self._scheduler.add_job(
+            _recuperar_execucoes_do_dia,
+            DateTrigger(run_date=datetime.now(BRASILIA) + timedelta(seconds=_ATRASO_RECUPERACAO_S)),
+            id="recuperar_execucoes_do_dia",
+            replace_existing=True,
+        )
 
         self._scheduler.start()
         self._iniciado = True
@@ -103,7 +123,9 @@ class NotificacaoScheduler:
                         trigger,
                         args=[ag.tipo_relatorio.value],
                         id=job_id,
-                        replace_existing=True
+                        replace_existing=True,
+                        coalesce=True,
+                        misfire_grace_time=_TOLERANCIA_ATRASO_S,
                     )
                     
             logger.info("⏰ APScheduler otimizado: Relatórios agendados apenas para os dias úteis.")
@@ -135,7 +157,7 @@ class NotificacaoScheduler:
         Útil para TI testar as notificações via T-20.
         """
         logger.info("Execução manual do job de notificações iniciada.")
-        _executar_job_notificacoes()
+        _executar_job_notificacoes(manual=True)
 
     # ── Internos ───────────────────────────────────────────────────────────
 
@@ -146,7 +168,8 @@ class NotificacaoScheduler:
             trigger      = CronTrigger(hour=hora, minute=minuto),
             id           = _JOB_ID,
             replace_existing = True,
-            misfire_grace_time = 3600,   # tolera até 1h de atraso (RN-02)
+            coalesce     = True,
+            misfire_grace_time = _TOLERANCIA_ATRASO_S,   # tolera até 1h de atraso (RN-02)
         )
 
     @staticmethod
@@ -168,79 +191,151 @@ class NotificacaoScheduler:
 
 # ── Função executada pelo APScheduler (fora da classe para evitar referência) ──
 
-def _executar_job_notificacoes() -> None:
+def _executado_hoje(job_nome: str) -> bool:
+    """O job já rodou com sucesso hoje (dia de Brasília), nesta ou noutra estação?"""
+    return JobLogRepo.executou_com_sucesso_desde(job_nome, inicio_do_dia_utc(hoje_brasilia()))
+
+
+def _executar_job_notificacoes(manual: bool = False) -> None:
     """
-    Corpo do job diário. Importação local para evitar circular import
-    e garantir que o módulo é carregado apenas quando necessário.
+    Corpo do job diário. Sob trava entre estações; fora da execução manual
+    (TI testando), não repete se já rodou hoje.
     """
+    with trava_global(f"sce_{_JOB_ID}") as minha:
+        if not minha:
+            logger.info("Job de notificações: outra estação está executando; esta desiste.")
+            return
+        if not manual and _executado_hoje(_JOB_ID):
+            logger.info("Job de notificações: já executado hoje; nada a fazer.")
+            return
 
-    logger.info("=== Job notificações diárias iniciado ===")
-    inicio = datetime.utcnow()
+        logger.info("=== Job notificações diárias iniciado ===")
+        inicio = datetime.utcnow()
+        sucesso = True
 
-    # 1. Alertas de vencimento próximo (15d, 7d, 2d)
+        # 1. Alertas de vencimento próximo (marcos de 30, 15 e 7 dias)
+        try:
+            resumo_venc = NotificacaoService.verificar_vencimentos()
+            logger.info("Vencimentos: %s", resumo_venc)
+        except Exception as exc:
+            sucesso = False
+            logger.error("Erro inesperado em verificar_vencimentos: %s", exc)
+
+        # 2. Alerta consolidado de lotes vencidos (RF-22)
+        try:
+            resumo_vencidos = NotificacaoService.alertar_lotes_vencidos()
+            logger.info("Vencidos: %s", resumo_vencidos)
+        except Exception as exc:
+            sucesso = False
+            logger.error("Erro inesperado em alertar_lotes_vencidos: %s", exc)
+
+        duracao = (datetime.utcnow() - inicio).total_seconds()
+        # Marca do dia: com sucesso, as outras estações não repetem hoje. Com
+        # falha, a recuperação da próxima abertura tenta de novo (os próprios
+        # alertas não reenviam o que já saiu).
+        JobLogRepo.registrar(_JOB_ID, sucesso, f"{'manual' if manual else 'agendado'} {duracao:.1f}s")
+        logger.info("=== Job notificações diárias concluído em %.1fs ===", duracao)
+
+
+def _vence_hoje(periodicidade: str, dia: date) -> bool:
+    """O relatório tem envio marcado para `dia` (mesma regra dos CronTrigger)?"""
+    if periodicidade == "diario":
+        return True
+    if periodicidade == "semanal":
+        return dia.weekday() == 0      # segunda-feira
+    if periodicidade == "mensal":
+        return dia.day == 1
+    return False
+
+
+def _recuperar_execucoes_do_dia() -> None:
+    """
+    Ao abrir o SCE: executa o que já devia ter rodado hoje e não rodou em
+    nenhuma estação. Cada job confere trava e job_log, então não duplica.
+    """
+    agora = datetime.now(BRASILIA)
+    hoje = agora.date()
     try:
-        resumo_venc = NotificacaoService.verificar_vencimentos()
-        logger.info("Vencimentos: %s", resumo_venc)
+        h, m = NotificacaoScheduler._ler_horario_configurado()
+        if agora.time() >= time(h, m) and not _executado_hoje(_JOB_ID):
+            logger.info("Recuperação: notificações de hoje não executadas; executando agora.")
+            _executar_job_notificacoes()
     except Exception as exc:
-        logger.error("Erro inesperado em verificar_vencimentos: %s", exc)
+        logger.error("Recuperação das notificações falhou: %s", exc)
 
-    # 2. Alerta consolidado de lotes vencidos (RF-22)
     try:
-        resumo_vencidos = NotificacaoService.alertar_lotes_vencidos()
-        logger.info("Vencidos: %s", resumo_vencidos)
+        with get_read_session() as s:
+            pendentes = [
+                ag.tipo_relatorio.value
+                for ag in s.query(RelatorioAgendamento).all()
+                if ag.habilitado and ag.horario is not None
+                and _vence_hoje(ag.periodicidade.value, hoje)
+                and agora.time() >= ag.horario
+            ]
     except Exception as exc:
-        logger.error("Erro inesperado em alertar_lotes_vencidos: %s", exc)
+        logger.error("Recuperação dos relatórios falhou ao ler agendamentos: %s", exc)
+        return
+    for tipo in pendentes:
+        if not _executado_hoje(f"relatorio_{tipo}"):
+            logger.info("Recuperação: relatório %s de hoje não enviado; enviando agora.", tipo)
+            _executar_job_relatorio(tipo)
 
-    duracao = (datetime.utcnow() - inicio).total_seconds()
-    logger.info("=== Job notificações diárias concluído em %.1fs ===", duracao)
 
 def _executar_job_relatorio(tipo_relatorio_str: str) -> None:
     """
-    Disparado pelo APScheduler APENAS no momento exato em que deve ser enviado.
+    Disparado pelo APScheduler no dia/horário do agendamento (ou pela
+    recuperação ao abrir). Sob trava entre estações e uma vez por dia.
     Importação local: Modulo_03_relatorios importa GmailClient de
     Modulo_04_notificacoes, e Modulo_04_notificacoes/__init__.py importa este
     módulo — import no topo do arquivo criaria import circular.
     """
     from Modulo_03_relatorios import RelatorioService
 
-    logger.info(f"=== Iniciando job de envio do relatório: {tipo_relatorio_str} ===")
+    job_nome = f"relatorio_{tipo_relatorio_str}"
+    with trava_global(f"sce_{job_nome}") as minha:
+        if not minha:
+            logger.info("Relatório %s: outra estação está enviando; esta desiste.", tipo_relatorio_str)
+            return
+        if _executado_hoje(job_nome):
+            logger.info("Relatório %s: já enviado hoje; nada a fazer.", tipo_relatorio_str)
+            return
 
-    try:
-        with get_session() as s:
-            ag = s.query(RelatorioAgendamento).filter_by(tipo_relatorio=tipo_relatorio_str).first()
-            
-            # Última checagem de segurança 
-            if not ag or not ag.habilitado:
-                logger.info(f"Relatório {tipo_relatorio_str} foi desabilitado. Abortando envio.")
-                return
-                
-            logger.info(f"Gerando relatório {tipo_relatorio_str}...")
-            
-            fim = date.today()
-            if ag.periodicidade.value == "diario":
-                ini = fim - timedelta(days=1)
-            elif ag.periodicidade.value == "mensal":
-                ini = fim - timedelta(days=30)
-            else: # Semanal ou default
-                ini = fim - timedelta(days=7)
-            try:
-                if tipo_relatorio_str == "movimentacao":
-                    RelatorioService.gerar_e_enviar_movimentacao(ini, fim)
-                elif tipo_relatorio_str == "estoque_atual":   
-                    RelatorioService.gerar_e_enviar_estoque_atual()
-                elif tipo_relatorio_str == "a_vencer":
-                    RelatorioService.gerar_e_enviar_a_vencer()
-                elif tipo_relatorio_str == "lotes_vencidos":
-                    RelatorioService.gerar_e_enviar_lotes_vencidos()
-            except Exception as exc:
-                    logger.error("Erro ao gerar relatório '%s': %s", tipo_relatorio_str, exc)
-                    logger.info(f"Erro ao gerar relatório '{tipo_relatorio_str}': {exc}")
-            
-            # Atualiza a data de último envio apenas para auditoria na interface
-            ag.ultimo_envio = datetime.now()
-            s.commit()
-            
-            logger.info(f"Relatório {tipo_relatorio_str} enviado com sucesso!")
-                
-    except Exception as exc:
-        logger.error(f"Erro crítico ao processar o relatório {tipo_relatorio_str}: {exc}")
+        try:
+            with get_read_session() as s:
+                ag = s.query(RelatorioAgendamento).filter_by(tipo_relatorio=tipo_relatorio_str).first()
+                habilitado = bool(ag and ag.habilitado)
+                periodicidade = ag.periodicidade.value if ag else None
+        except Exception as exc:
+            logger.error("Relatório %s: erro ao ler o agendamento: %s", tipo_relatorio_str, exc)
+            return
+
+        # Última checagem de segurança
+        if not habilitado:
+            logger.info("Relatório %s foi desabilitado. Abortando envio.", tipo_relatorio_str)
+            return
+
+        logger.info("=== Iniciando job de envio do relatório: %s ===", tipo_relatorio_str)
+        fim = date.today()
+        if periodicidade == "diario":
+            ini = fim - timedelta(days=1)
+        elif periodicidade == "mensal":
+            ini = fim - timedelta(days=30)
+        else:  # Semanal ou default
+            ini = fim - timedelta(days=7)
+        try:
+            # Cada gerar_e_enviar_* atualiza ultimo_envio (UTC) quando o envio dá certo.
+            if tipo_relatorio_str == "movimentacao":
+                RelatorioService.gerar_e_enviar_movimentacao(ini, fim)
+            elif tipo_relatorio_str == "estoque_atual":
+                RelatorioService.gerar_e_enviar_estoque_atual()
+            elif tipo_relatorio_str == "a_vencer":
+                RelatorioService.gerar_e_enviar_a_vencer()
+            elif tipo_relatorio_str == "lotes_vencidos":
+                RelatorioService.gerar_e_enviar_lotes_vencidos()
+        except Exception as exc:
+            logger.error("Erro ao gerar/enviar relatório '%s': %s", tipo_relatorio_str, exc)
+            JobLogRepo.registrar(job_nome, False, str(exc))
+            return
+
+        JobLogRepo.registrar(job_nome, True, f"periodicidade={periodicidade}")
+        logger.info("Relatório %s enviado com sucesso.", tipo_relatorio_str)

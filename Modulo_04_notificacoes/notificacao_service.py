@@ -4,7 +4,8 @@ Sprint 5 — NotificacaoService: alertas automáticos de vencimento e estoque ba
 
 Responsabilidades:
   - Verificar lotes próximos ao vencimento (30d, 15d, 7d) e vencidos.
-  - Controlar duplicidade via notificacao_log (mesmo lote + marco + dia).
+  - Controlar duplicidade via notificacao_log: cada lote é avisado uma vez
+    por marco (30, 15, 7 dias); o consolidado de vencidos sai uma vez por dia.
   - Disparar alerta imediato de estoque baixo após retirada (RF-13).
   - Registrar sucesso/falha em notificacao_log e job_log.
 
@@ -25,6 +26,7 @@ from Modulo_06_dados import (
 )
 from Modulo_04_notificacoes.gmail_client import GmailClient
 from Modulo_04_notificacoes.job_log_repo import JobLogRepo
+from fuso_horario import inicio_do_dia_utc
 
 logger = logging.getLogger(__name__)
 
@@ -49,13 +51,17 @@ class NotificacaoService:
     @staticmethod
     def verificar_vencimentos() -> dict:
         """
-        RF-10, RF-11, RF-12 — Verifica todos os lotes ativos e dispara e-mails
-        para os marcos de 30d, 15d e 7d. Controla duplicidade via notificacao_log.
+        RF-10, RF-11, RF-12 — Avisa os lotes que entraram num marco de
+        vencimento (30, 15 ou 7 dias). Cada lote é avisado uma vez por marco;
+        os avisos do dia saem num único e-mail consolidado. Se o envio falha,
+        os lotes ficam pendentes e entram na próxima execução.
 
         Retorna resumo: {"enviados": int, "ignorados": int, "erros": int}
+        (enviados/erros contam lotes; ignorados = lotes já avisados no marco).
         """
         hoje = date.today()
         resumo = {"enviados": 0, "ignorados": 0, "erros": 0}
+        maior_marco = NotificacaoService._MARCOS[-1][0]
 
         try:
             with get_read_session() as s:
@@ -64,10 +70,12 @@ class NotificacaoService:
                     .join(Produto)
                     .filter(
                         Lote.quantidade_atual > 0,
+                        Lote.data_vencimento.isnot(None),
                         Lote.data_vencimento >= hoje,
+                        Lote.data_vencimento <= hoje + timedelta(days=maior_marco),
                         Produto.ativo == True,
-                        Lote.data_vencimento.isnot(None)
                     )
+                    .order_by(Lote.data_vencimento.asc())
                     .all()
                 )
                 # Materializar para uso fora da sessão
@@ -87,42 +95,45 @@ class NotificacaoService:
                 "verificar_vencimentos", sucesso=False, detalhe=str(exc))
             return resumo
 
-        # Busca de uma vez só quais (lote, marco) já foram notificados hoje —
-        # evita 1 SELECT por lote dentro do loop abaixo.
-        ja_notificados = NotificacaoService._marcos_notificados_hoje()
-        registros: list[NotificacaoLog] = []
-
+        # (lote, marco) já avisados com sucesso — uma consulta para todos.
+        ja_avisados = NotificacaoService._marcos_ja_avisados([d["id"] for d in dados_lotes])
+        pendentes: list[dict] = []
         for dados in dados_lotes:
-            dias_restantes = (dados["data_vencimento"] - hoje).days
-            for dias_marco, tipo_alerta in NotificacaoService._MARCOS:
-                if dias_restantes > dias_marco:
-                    continue
-                # Verifica duplicidade: já enviou este marco hoje para este lote?
-                if (dados["id"], tipo_alerta) in ja_notificados:
-                    resumo["ignorados"] += 1
-                    continue
-                # Dispara e-mail
-                ok, erro = NotificacaoService._enviar_alerta_vencimento(
-                    dados, dias_marco, tipo_alerta)
-                registros.append(NotificacaoLog(
-                    lote_id     = dados["id"],
-                    tipo_alerta = tipo_alerta,
-                    enviado_em  = datetime.utcnow(),
-                    sucesso     = ok,
-                    erro_msg    = erro,
-                ))
-                if ok:
-                    resumo["enviados"] += 1
-                else:
-                    resumo["erros"] += 1
-                break   # Apenas o marco mais urgente por execução (7d tem prioridade sobre 15d)
+            dias = (dados["data_vencimento"] - hoje).days
+            marco, tipo = NotificacaoService._marco_do_lote(dias)
+            if (dados["id"], tipo) in ja_avisados:
+                resumo["ignorados"] += 1
+                continue
+            pendentes.append({**dados, "dias_restantes": dias, "marco": marco, "tipo": tipo})
 
-        NotificacaoService._registrar_notificacoes_em_lote(registros)
+        if not pendentes:
+            logger.info("verificar_vencimentos: nenhum lote entrou em marco novo. %s", resumo)
+            NotificacaoService._registrar_job_log(
+                "verificar_vencimentos", sucesso=True,
+                detalhe=f"Nenhum aviso novo (já avisados={resumo['ignorados']}).")
+            return resumo
+
+        ok, erro = NotificacaoService._enviar_consolidado_vencimento(pendentes)
+        agora = datetime.utcnow()
+        NotificacaoService._registrar_notificacoes_em_lote([
+            NotificacaoLog(lote_id=d["id"], tipo_alerta=d["tipo"], enviado_em=agora,
+                           sucesso=ok, erro_msg=erro)
+            for d in pendentes
+        ])
+        resumo["enviados" if ok else "erros"] = len(pendentes)
         logger.info("verificar_vencimentos: %s", resumo)
         NotificacaoService._registrar_job_log(
-            "verificar_vencimentos", sucesso=True,
-            detalhe=f"enviados={resumo['enviados']} erros={resumo['erros']}")
+            "verificar_vencimentos", sucesso=ok,
+            detalhe=f"lotes={len(pendentes)} enviado={ok}" + (f" erro={erro}" if erro else ""))
         return resumo
+
+    @staticmethod
+    def _marco_do_lote(dias_restantes: int) -> tuple[int, TipoAlertaEnum]:
+        """Marco mais urgente que o lote já atingiu (7 antes de 15, 15 antes de 30)."""
+        for dias_marco, tipo in NotificacaoService._MARCOS:
+            if dias_restantes <= dias_marco:
+                return dias_marco, tipo
+        raise ValueError(f"{dias_restantes} dias: fora dos marcos de vencimento.")
 
     @staticmethod
     def alertar_lotes_vencidos() -> dict:
@@ -174,11 +185,17 @@ class NotificacaoService:
             
             return resumo
 
-        # Verifica duplicidade: já enviou alerta de 'vencido' hoje?
-        # Usa lote_id do primeiro lote como referência (controle por dia, não por lote)
-        if resumo["lotes_vencidos"] > 0:
-            tipo = TipoAlertaEnum.vencido
-            ok, erro = NotificacaoService._enviar_consolidado_vencidos(dados_lotes)
+        # Uma vez por dia: se o consolidado já saiu hoje (outra estação ou
+        # execução manual), não envia de novo.
+        if NotificacaoService._vencidos_enviado_hoje():
+            logger.info("alertar_lotes_vencidos: consolidado já enviado hoje.")
+            NotificacaoService._registrar_job_log(
+                "alertar_lotes_vencidos", sucesso=True,
+                detalhe=f"Já enviado hoje (lotes={len(dados_lotes)}).")
+            return resumo
+
+        tipo = TipoAlertaEnum.vencido
+        ok, erro = NotificacaoService._enviar_consolidado_vencidos(dados_lotes)
         # Registra um log por lote — grava tudo numa única transação.
         agora = datetime.utcnow()
         registros = [
@@ -255,44 +272,21 @@ class NotificacaoService:
     # ─────────────────────────────────────────────────────────────────────────
 
     @staticmethod
-    def _ja_enviado_hoje(lote_id: int, tipo_alerta: TipoAlertaEnum) -> bool:
-        """
-        Verifica se já existe registro em notificacao_log para este lote,
-        este tipo de alerta e o dia atual (RN-02 — sem duplicatas no mesmo dia).
-        """
-        hoje_inicio = datetime.combine(date.today(), datetime.min.time())
-        try:
-            with get_read_session() as s:
-                existe = (
-                    s.query(func.count(NotificacaoLog.id))
-                    .filter(
-                        NotificacaoLog.lote_id     == lote_id,
-                        NotificacaoLog.tipo_alerta == tipo_alerta,
-                        NotificacaoLog.enviado_em  >= hoje_inicio,
-                        NotificacaoLog.sucesso     == True,
-                    )
-                    .scalar()
-                )
-                return (existe or 0) > 0
-        except Exception as exc:
-            logger.error("Erro ao verificar duplicidade de notificação: %s", exc)
-            return False   # Em caso de erro, permite o envio (preferência segura)
-
-    @staticmethod
-    def _marcos_notificados_hoje() -> set[tuple[int, TipoAlertaEnum]]:
-        """
-        Igual a `_ja_enviado_hoje`, mas para todos os lotes de uma vez só —
-        evita 1 SELECT por lote em `verificar_vencimentos()`.
-        """
-        hoje_inicio = datetime.combine(date.today(), datetime.min.time())
+    def _marcos_ja_avisados(lote_ids: list[int]) -> set[tuple[int, TipoAlertaEnum]]:
+        """(lote, marco) com aviso enviado com sucesso, em qualquer data."""
+        if not lote_ids:
+            return set()
+        tipos = [tipo for _, tipo in NotificacaoService._MARCOS]
         try:
             with get_read_session() as s:
                 linhas = (
                     s.query(NotificacaoLog.lote_id, NotificacaoLog.tipo_alerta)
                     .filter(
-                        NotificacaoLog.enviado_em >= hoje_inicio,
+                        NotificacaoLog.lote_id.in_(lote_ids),
+                        NotificacaoLog.tipo_alerta.in_(tipos),
                         NotificacaoLog.sucesso == True,
                     )
+                    .distinct()
                     .all()
                 )
                 return {(lote_id, tipo) for lote_id, tipo in linhas}
@@ -300,33 +294,41 @@ class NotificacaoService:
             logger.error("Erro ao verificar duplicidade de notificações: %s", exc)
             return set()   # Em caso de erro, permite o envio (preferência segura)
 
+    @staticmethod
+    def _vencidos_enviado_hoje() -> bool:
+        """O consolidado de vencidos já saiu com sucesso hoje (dia de Brasília)?"""
+        try:
+            with get_read_session() as s:
+                existe = (
+                    s.query(NotificacaoLog.id)
+                    .filter(
+                        NotificacaoLog.tipo_alerta == TipoAlertaEnum.vencido,
+                        NotificacaoLog.sucesso == True,
+                        NotificacaoLog.enviado_em >= inicio_do_dia_utc(date.today()),
+                    )
+                    .first()
+                )
+                return existe is not None
+        except Exception as exc:
+            logger.error("Erro ao verificar envio de vencidos de hoje: %s", exc)
+            return False   # Em caso de erro, permite o envio (preferência segura)
+
     # ─────────────────────────────────────────────────────────────────────────
     # Montagem e envio de e-mails
     # ─────────────────────────────────────────────────────────────────────────
 
     @staticmethod
-    def _enviar_alerta_vencimento(
-        dados: dict, dias_marco: int
-    ) -> tuple[bool, str | None]:
-        """Monta e envia e-mail de alerta de vencimento próximo."""
-        venc_str = dados["data_vencimento"].strftime("%d/%m/%Y")
-        assunto = (
-            f"SCE ⚠ Alerta de vencimento — {dados['produto_nome']} "
-            f"(lote {dados['num_lote']}) vence em {dias_marco} dia(s)"
-        )
-        corpo = _html_alerta_vencimento(
-            produto_nome    = dados["produto_nome"],
-            num_lote        = dados["num_lote"],
-            data_vencimento = venc_str,
-            dias_restantes  = dias_marco,
-            quantidade      = dados["quantidade"],
-        )
+    def _enviar_consolidado_vencimento(lotes: list[dict]) -> tuple[bool, str | None]:
+        """Monta e envia o e-mail do dia com os lotes que entraram em marco."""
+        assunto = (f"SCE ⚠ {len(lotes)} lote(s) próximo(s) do vencimento — "
+                   f"{date.today().strftime('%d/%m/%Y')}")
+        corpo = _html_consolidado_vencimento(lotes)
         try:
             GmailClient.enviar(assunto=assunto, corpo_html=corpo)
-            logger.info("Alerta de vencimento enviado: lote %s marco %sd", dados["id"], dias_marco)
+            logger.info("Alerta consolidado de vencimento enviado: %d lote(s).", len(lotes))
             return True, None
         except Exception as exc:
-            logger.error("Falha ao enviar alerta vencimento lote %s: %s", dados["id"], exc)
+            logger.error("Falha ao enviar alerta consolidado de vencimento: %s", exc)
             return False, str(exc)[:255]
 
     @staticmethod
@@ -463,35 +465,45 @@ _HTML_BASE = """\
 """
 
 
-def _html_alerta_vencimento(
-    produto_nome: str,
-    num_lote: str,
-    data_vencimento: str,
-    dias_restantes: int,
-    quantidade: int,
-) -> str:
-    cor_hdr = "#A32D2D" if dias_restantes <= 2 else "#BA7517"
-    badge_cor = "#FCEBEB" if dias_restantes <= 2 else "#FAEEDA"
-    badge_txt = "#A32D2D" if dias_restantes <= 2 else "#854F0B"
-
+def _html_consolidado_vencimento(lotes: list[dict]) -> str:
+    """E-mail do dia: lotes que entraram num marco, agrupados do mais urgente."""
+    secoes = []
+    for dias_marco, _ in NotificacaoService._MARCOS:
+        do_marco = [d for d in lotes if d["marco"] == dias_marco]
+        if not do_marco:
+            continue
+        urgente = dias_marco <= 7
+        cor, fundo = ("#A32D2D", "#FCEBEB") if urgente else ("#854F0B", "#FAEEDA")
+        linhas = "".join(
+            f"<tr>"
+            f"<td>{d['produto_nome']}</td>"
+            f"<td>{d['num_lote']}</td>"
+            f"<td>{d['data_vencimento'].strftime('%d/%m/%Y')}</td>"
+            f"<td><span class=\"badge\" style=\"background:{fundo};color:{cor}\">"
+            f"{d['dias_restantes']} dia(s)</span></td>"
+            f"<td>{d['quantidade']}</td>"
+            f"</tr>"
+            for d in do_marco
+        )
+        secoes.append(f"""
+    <h3 style="font-size:14px;color:{cor};margin:18px 0 4px">
+      Vencem em até {dias_marco} dias ({len(do_marco)} lote(s))</h3>
+    <table>
+      <tr><th>Produto</th><th>Lote</th><th>Vencimento</th><th>Faltam</th><th>Qtd</th></tr>
+      {linhas}
+    </table>""")
+    mais_urgente = min(d["marco"] for d in lotes)
+    cor_hdr = "#A32D2D" if mais_urgente <= 7 else "#BA7517"
     conteudo = f"""
     <div class="hdr" style="background:{cor_hdr}">
-      <h2>⚠ Alerta de Vencimento</h2>
-      <p>SCE — Sistema de Controle de Estoque</p>
+      <h2>⚠ Lotes próximos do vencimento</h2>
+      <p>SCE — Sistema de Controle de Estoque · {date.today().strftime('%d/%m/%Y')}</p>
     </div>
-    <p>O lote abaixo está próximo do vencimento e requer atenção:</p>
-    <table>
-      <tr><th>Produto</th><td><strong>{produto_nome}</strong></td></tr>
-      <tr><th>Nº do lote</th><td>{num_lote}</td></tr>
-      <tr><th>Vencimento</th><td>{data_vencimento}</td></tr>
-      <tr><th>Dias restantes</th>
-          <td><span class="badge" style="background:{badge_cor};color:{badge_txt}">
-            {dias_restantes} dia(s)
-          </span></td></tr>
-      <tr><th>Quantidade em estoque</th><td>{quantidade} unidade(s)</td></tr>
-    </table>
+    <p><strong>{len(lotes)} lote(s)</strong> entraram hoje num marco de vencimento
+       (30, 15 ou 7 dias). Cada lote é avisado uma vez por marco.</p>
+    {"".join(secoes)}
     <p>Providencie a utilização ou descarte conforme protocolo.</p>
-    <p class="rodape">E-mail automático gerado pelo SCE em {date.today().strftime('%d/%m/%Y')}.</p>
+    <p class="rodape">E-mail automático gerado pelo SCE. Verifique o dashboard T-22 para detalhes.</p>
     """
     return _HTML_BASE.format(cor_hdr=cor_hdr, conteudo=conteudo)
 

@@ -3,7 +3,7 @@ Mod-06 dados
 interface pública do modulo de dados
 """
 
-from .database import init_db, get_session, get_read_session, get_engine, Base
+from .database import init_db, get_session, get_read_session, get_engine, trava_global, Base
 from .models import  (
     Usuario, Produto, Lote, Movimentacao,
     NotificacaoLog, JobLog, Configuracao, RelatorioAgendamento, GrupoConsumo,
@@ -18,7 +18,7 @@ from .models import  (
 )
 
 __all__ = [
-    "init_db", "get_session", "get_read_session", "get_engine", "Base",
+    "init_db", "get_session", "get_read_session", "get_engine", "trava_global", "Base",
     "Usuario", "Produto", "Lote", "Movimentacao",
     "NotificacaoLog", "JobLog", "Configuracao", "RelatorioAgendamento", "GrupoConsumo",
     "PerfilEnum", "CentroAlocacaoEnum", "UnidadeEstoqueEnum",

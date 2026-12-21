@@ -11,6 +11,7 @@ from Modulo_02_estoque import EstoqueService
 
 logger= logging.getLogger(__name__)
 
+from gui.componentes.carga_fundo import CargaFundo
 from gui.componentes.popup_lista import PopupLista
 from gui.componentes.tabela_canvas import Coluna, Texto
 from gui.componentes.tema import (
@@ -100,8 +101,10 @@ class TelaInicio(ctk.CTkFrame):
         self._usuario = usuario
         self._timer   = None
         self._on_navigate = on_navigate
-        self._lista_vencidos = []        # preenchidas por _atualizar()
+        self._lista_vencidos = []        # preenchidas por _aplicar_kpis()
         self._lista_estoque_baixo = []
+        self._carregado = False          # primeira carga já chegou?
+        self._carga = CargaFundo(self)
         self._construir()
         self._atualizar()
     
@@ -208,13 +211,21 @@ class TelaInicio(ctk.CTkFrame):
         self._on_navigate("baixa_vencido", lotes_vencidos_raw)
     
     def _atualizar(self):
-        """Consulta KPIs e atualiza a interface"""
-        try:
-            kpis= _consultar_kpis()
-        except Exception as exc:
-            logger.error("Falha ao atualizar KPIs:%s",exc)
-            kpis={}
-        
+        """
+        Consulta os KPIs em segundo plano (CargaFundo) e reagenda o refresh.
+        Até a resposta chegar, a tela mostra os valores anteriores ("—" e
+        "Carregando..." na primeira vez) sem travar a janela.
+        """
+        self._timer = None
+        self._carga.executar("kpis", _consultar_kpis, self._aplicar_kpis, self._falha_kpis)
+
+    def _falha_kpis(self, exc):
+        logger.error("Falha ao atualizar KPIs:%s", exc)
+        self._aplicar_kpis({})
+
+    def _aplicar_kpis(self, kpis: dict):
+        """Desenha os KPIs recebidos (thread do Tk) e agenda o próximo refresh."""
+        self._carregado = True
         #atualiza cards
         for chave, lbl in self._cards.items():
             lbl.configure(text=str(kpis.get(chave,"—")))
@@ -260,7 +271,8 @@ class TelaInicio(ctk.CTkFrame):
             self, "Lotes vencidos", COR_VERM, _COLUNAS_VENCIDOS, linhas,
             texto="Os seguintes lotes já passaram da data de validade:",
             rodape="Favor realizar a retirada de estoque.",
-            vazio="Nenhum lote vencido com saldo em estoque.",
+            vazio=("Nenhum lote vencido com saldo em estoque." if self._carregado
+                   else "Carregando..."),
             acoes=[("Dar baixa", COR_VERM, COR_VERM_H, self._abrir_baixa_vencidos)],
             largura_ideal=820,
         )
@@ -275,14 +287,16 @@ class TelaInicio(ctk.CTkFrame):
             self, "Estoque abaixo do mínimo", COR_AMBER_T, _COLUNAS_ESTOQUE_BAIXO, linhas,
             texto="Produtos ativos com saldo igual ou abaixo do estoque mínimo "
                   "(lotes vencidos não entram no saldo):",
-            vazio="Nenhum produto abaixo do estoque mínimo.",
+            vazio=("Nenhum produto abaixo do estoque mínimo." if self._carregado
+                   else "Carregando..."),
             largura_ideal=640,
         )
 
     def destroy(self):
-        """Cancela o timer ao destruir tela"""
+        """Cancela o timer e a carga pendente ao destruir tela"""
         if self._timer:
             self.after_cancel(self._timer)
+        self._carga.cancelar()
         super().destroy()
 
     def limpar_memoria(self):

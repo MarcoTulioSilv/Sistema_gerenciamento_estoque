@@ -53,7 +53,7 @@ from .excecoes import (
     AnexoObrigatorioError, AnexoInvalidoError, AnexoExcedidoError,
     ImpressoraIndisponivelError, PayloadExcedidoError, CodigoIlegivelError,
 )
-from .autorizacao import resolver_usuario_autorizado
+from .autorizacao import mesma_autorizacao, resolver_usuario_autorizado
 from .bem_repo import BemRepo, PREFIXO_RETORNO
 from .localizacao_repo import LocalizacaoRepo
 from .manutencao_repo import ManutencaoRepo
@@ -73,6 +73,10 @@ logger = logging.getLogger(__name__)
 
 class PatrimonioService:
     """Fachada de MOD-07 para bens patrimoniais e etiquetagem."""
+
+    # Bloco em que várias chamadas seguidas reaproveitam a leitura do usuário
+    # (ver autorizacao.mesma_autorizacao). Uso: `with servico.mesma_autorizacao(): ...`
+    mesma_autorizacao = staticmethod(mesma_autorizacao)
 
     # ─── Consulta ───────────────────────────────────────────────────────────
     #

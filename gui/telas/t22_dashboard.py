@@ -10,6 +10,7 @@ from datetime import date, datetime
 import customtkinter as ctk
 
 from Modulo_02_estoque import EstoqueService
+from gui.componentes.carga_fundo import CargaFundo
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +77,11 @@ class TelaDashboard(ctk.CTkFrame):
         self._on_navigate= on_navigate
         self._timer= None
         self._refresh_ms= int(os.getenv("DASHBOARD_REFRESH_SEC",30))*1000
+        self._carga = CargaFundo(self)
         self._construir()
+        self._lbl_ts.configure(text="Carregando...")
+        for card in self._cards.values():
+            card.atualizar_texto("Carregando...")
         self._atualizar()
     
     #___Construção________________________________________________________________
@@ -131,7 +136,13 @@ class TelaDashboard(ctk.CTkFrame):
     
     #__________ Atualização______________________________________________________
     def _atualizar(self):
-        dados=_buscar_dados_dashboard()
+        """Busca em segundo plano (CargaFundo); a tela segue com os dados
+        anteriores até a resposta chegar, sem travar a janela."""
+        self._timer = None
+        self._carga.executar("dashboard", _buscar_dados_dashboard, self._aplicar)
+
+    def _aplicar(self, dados: dict):
+        """Desenha os dados recebidos (thread do Tk) e agenda o próximo refresh."""
 
         if dados["erro"]:
             self._lbl_conexao.configure(text="● Desconectado",text_color=COR_VERM)
@@ -161,6 +172,7 @@ class TelaDashboard(ctk.CTkFrame):
     def destroy(self):
         if self._timer:
             self.after_cancel(self._timer)
+        self._carga.cancelar()
         super().destroy()
     
     
@@ -173,6 +185,10 @@ class _CardDash(ctk.CTkFrame):
         super().__init__(master, fg_color=COR_BRANCO, corner_radius=8,
                          border_width=1, border_color= COR_CINZA_B, **kwargs)
         self._cor_titulo=cor_titulo
+        self._titulo_base = titulo
+        # Último conteúdo desenhado: o refresh (30 s) só recria os rótulos
+        # quando a lista muda — cada CTkLabel é uma janela do Windows.
+        self._conteudo = None
 
         self._lbl_titulo= ctk.CTkLabel(
             self, text=titulo, font=fonte(FONTE_ROTULO, negrito=True),
@@ -187,13 +203,15 @@ class _CardDash(ctk.CTkFrame):
         self._scroll.pack(fill="both", expand=True, padx=8, pady=(0,8))
     
     def atualizar(self, itens: list[str]):
-        #Atualiza a lista de itens no card.
+        #Atualiza a lista de itens no card (só se mudou).
+        conteudo = ("lista", tuple(itens))
+        if conteudo == self._conteudo:
+            return
+        self._conteudo = conteudo
         for w in self._scroll.winfo_children():
             w.destroy()
         
-        self._lbl_titulo.configure(
-            text=f"{self._lbl_titulo.cget('text').split('(')[0].strip()} ({len(itens)})"
-        )
+        self._lbl_titulo.configure(text=f"{self._titulo_base} ({len(itens)})")
 
         if not itens:
             ctk.CTkLabel(self._scroll, text="Nenhuma ocorrência.",
@@ -209,7 +227,11 @@ class _CardDash(ctk.CTkFrame):
                          wraplength=280).pack(fill="x", pady=2)
 
     def atualizar_texto(self, *linhas:str):
-        #Versão simples para o card 'Normais'.
+        #Versão simples para o card 'Normais' (só se mudou).
+        conteudo = ("texto", linhas)
+        if conteudo == self._conteudo:
+            return
+        self._conteudo = conteudo
         for w in self._scroll.winfo_children():
             w.destroy()
         for linha in linhas:

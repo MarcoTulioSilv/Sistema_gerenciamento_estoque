@@ -590,12 +590,17 @@ class EstoqueService:
         """
         abaixo = []
         for p in produtos_view:
-            if not p.ativo or p.estoque_minimo <= 0:
+            if not p.ativo:
                 continue
             saldo = int(p.saldo_total) if p.saldo_total is not None else 0
-            if saldo <= p.estoque_minimo:
+            if EstoqueService.esta_abaixo_minimo(saldo, p.estoque_minimo):
                 abaixo.append(p)
         return sorted(abaixo, key=lambda p: (p.nome or "").lower())
+
+    @staticmethod
+    def esta_abaixo_minimo(saldo: int, estoque_minimo: int) -> bool:
+        """Regra única de "abaixo do mínimo" (T-02, T-13, T-22): mínimo definido (> 0) e saldo <= mínimo."""
+        return estoque_minimo > 0 and saldo <= estoque_minimo
 
     #__________ Situação de lotes / movimentações (leitura para telas de painel) _______________
     @staticmethod

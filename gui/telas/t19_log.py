@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta
 import customtkinter as ctk
 
 from fuso_horario import formatar
+from gui.componentes.carga_fundo import CargaFundo
 from gui.componentes.calendario import adicionar_calendario_periodo
 from gui.componentes.form_widgets import FeedbackBanner
 from gui.componentes.tabela_canvas import TabelaCanvas, Coluna, Texto, Selo
@@ -60,6 +61,8 @@ class TelaLog(ctk.CTkFrame):
         self._lista_filtrada_atual = [] 
         self._carregando_pagina = False 
         self._timer_scroll = None
+        self._dados_prontos = False
+        self._carga = CargaFundo(self)
         self._construir()
         self._carregar()
         self._monitorar_scroll()
@@ -148,9 +151,11 @@ class TelaLog(ctk.CTkFrame):
             return
 
         tipo_sel = self._opt_tipo.get()
-        linhas: list[dict] = []
 
-        try:
+        def buscar() -> list[dict]:
+            """Consultas e montagem das linhas — roda fora da thread do Tk
+            (CargaFundo): nada de widget aqui."""
+            linhas: list[dict] = []
             ini_dt = datetime.combine(dt_ini, datetime.min.time())
             fim_dt = datetime.combine(dt_fim, datetime.max.time())
 
@@ -236,17 +241,29 @@ class TelaLog(ctk.CTkFrame):
                         "sucesso":    j.sucesso,
                     })
 
-        except Exception as exc:
-            logger.error("Erro ao carregar log: %s", exc)
-            self._banner.erro(f"Erro ao carregar: {exc}")
-            return
 
-        # Ordenar por data/hora real (não pela string já formatada)
-        linhas.sort(key=lambda x: x["_sort_dt"], reverse=True)
+            # Ordenar por data/hora real (não pela string já formatada)
+            linhas.sort(key=lambda x: x["_sort_dt"], reverse=True)
+            return linhas
+
+        self._dados_prontos = False
+        self._tabela.mostrar_mensagem("Carregando...")
+        self._lbl_rodape.configure(text="")
+        self._carga.executar("log", buscar, self._ao_carregar, self._falha_carga)
+
+    def _falha_carga(self, exc: Exception):
+        logger.error("Erro ao carregar log: %s", exc)
+        self._banner.erro(f"Erro ao carregar: {exc}")
+        self._tabela.mostrar_mensagem("Não foi possível carregar o log.")
+
+    def _ao_carregar(self, linhas: list[dict]):
         self._linhas = linhas
-        self._filtrar()
+        self._dados_prontos = True
+        self._filtrar()   # aplica a busca digitada durante a carga
 
     def _filtrar(self):
+        if not self._dados_prontos:
+            return   # segue "Carregando..."; a busca se aplica quando o log chegar
         busca = self._entry_busca.get().lower()
         filtrados = [
             l for l in self._linhas
@@ -315,6 +332,7 @@ class TelaLog(ctk.CTkFrame):
 
     def limpar_memoria(self):
         """Limpa as centenas de registros de log baixados do banco."""
+        self._carga.cancelar()
         if hasattr(self, '_linhas') and self._linhas is not None:
             self._linhas.clear()
             self._linhas = None

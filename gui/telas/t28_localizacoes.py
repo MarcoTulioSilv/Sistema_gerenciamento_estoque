@@ -7,6 +7,7 @@ from tkinter import messagebox
 
 import customtkinter as ctk
 
+from gui.componentes.carga_fundo import CargaFundo
 from gui.componentes.form_widgets import Campo, SecaoFormulario, FeedbackBanner
 from gui.componentes.tabela_canvas import TabelaCanvas, Coluna, Texto, Selo, Botao, Botoes
 from Modulo_07_patrimonio import PatrimonioService, PatrimonioError, LocalizacaoEmUsoError
@@ -40,6 +41,7 @@ class TelaLocalizacoes(ctk.CTkFrame):
         self._servico = PatrimonioService()
         self._localizacoes = []  # list[tuple[Localizacao, int]]
         self._painel_edicao = None
+        self._carga = CargaFundo(self)
         self._construir()
         self._carregar()
 
@@ -67,13 +69,23 @@ class TelaLocalizacoes(ctk.CTkFrame):
     # ── Dados ─────────────────────────────────────────────────────────────────
 
     def _carregar(self):
-        try:
-            self._localizacoes = self._servico.listar_localizacoes_com_contagem(
-                self._usuario.id, apenas_ativas=False)
-        except PatrimonioError as exc:
-            logger.error("Erro ao carregar localizações: %s", exc)
-            self._banner.erro(str(exc))
-            return
+        """Busca em segundo plano (CargaFundo): a janela não trava esperando o banco."""
+        usuario_id = self._usuario.id
+        if not self._localizacoes:
+            self._tabela.mostrar_mensagem("Carregando...")   # recarga mantém a lista atual até chegar a nova
+        self._carga.executar(
+            "localizacoes",
+            lambda: self._servico.listar_localizacoes_com_contagem(usuario_id, apenas_ativas=False),
+            self._ao_carregar, self._falha_carga)
+
+    def _falha_carga(self, exc: Exception):
+        logger.error("Erro ao carregar localizações: %s", exc)
+        self._banner.erro(str(exc) if isinstance(exc, PatrimonioError) else f"Erro ao carregar localizações: {exc}")
+        if not self._localizacoes:
+            self._tabela.mostrar_mensagem("Não foi possível carregar as localizações.")
+
+    def _ao_carregar(self, localizacoes):
+        self._localizacoes = localizacoes
         self._renderizar()
 
     def _renderizar(self):
@@ -155,6 +167,7 @@ class TelaLocalizacoes(ctk.CTkFrame):
 
     def limpar_memoria(self):
         """Chamado pelo app.py ao sair da tela para esvaziar a RAM."""
+        self._carga.cancelar()
         if self._painel_edicao is not None:
             self._painel_edicao.destroy()
             self._painel_edicao = None

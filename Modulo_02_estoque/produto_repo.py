@@ -56,15 +56,9 @@ class ProdutoRepo:
     
     @staticmethod 
     def buscar_por_ean(ean:str)-> Produto | None:
-        with get_read_session() as s:
-            obj=(
-                s.query(Produto)
-                .filter(Produto.ean==ean.strip())
-                .first()
-            )
-            if obj:
-                s.expunge(obj)
-            return obj
+        """Produto dono do EAN — qualquer um dos seus códigos (migração 014), não só o principal."""
+        from .codigo_repo import CodigoRepo
+        return CodigoRepo.produto_do_ean(ean)
     @staticmethod 
     def buscar_por_nome(nome:str)-> Produto | None:
         with get_read_session() as s:
@@ -79,11 +73,9 @@ class ProdutoRepo:
 
     @staticmethod
     def ean_existe(ean: str, excluir_id: int | None = None) -> bool:
-        with get_read_session() as s:
-            q = s.query(Produto).filter(Produto.ean == ean.strip())
-            if excluir_id:
-                q = q.filter(Produto.id != excluir_id)
-            return q.first() is not None
+        """EAN já usado por algum produto — principal ou vinculado (migração 014)."""
+        from .codigo_repo import CodigoRepo
+        return CodigoRepo.ean_em_uso(ean, excluir_produto_id=excluir_id)
     
     @staticmethod
     def criar(dados: dict)-> Produto:

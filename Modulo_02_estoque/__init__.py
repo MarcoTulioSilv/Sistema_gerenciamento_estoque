@@ -11,6 +11,9 @@ from .danfe_entry_assistant import DanfeEntryAssistant
 from .sefaz_receiver import DadosSefaz
 from .plano_manual import ItemPlanoManual, PlanoManual
 from .dashboard_service import DashboardService, PERIODOS_DIAS
+from .cadastro_service import CadastroService, ResolucaoCodigo, Candidato, ResumoRevisao
+from .codigo_repo import CodigoRepo
+from Modulo_06_dados import OrigemCodigoEnum   # telas usam via MOD-02 (regra 4.1)
 __all__ = [
     "EstoqueService",
     "ProdutoRepo", "LoteRepo",
@@ -19,4 +22,5 @@ __all__ = [
     "DanfeEntryAssistant",
     "DadosSefaz", "ItemPlanoManual", "PlanoManual",
     "DashboardService", "PERIODOS_DIAS",
+    "CadastroService", "ResolucaoCodigo", "Candidato", "ResumoRevisao", "CodigoRepo", "OrigemCodigoEnum",
 ]

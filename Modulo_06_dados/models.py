@@ -11,7 +11,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     Integer, String, Enum, Boolean, DateTime, Date,
-    Numeric, Time, ForeignKey, Text, func, Index, Computed, CHAR
+    Numeric, Time, ForeignKey, Text, func, Index, Computed, CHAR, JSON
 )
 from sqlalchemy.dialects.mysql import MEDIUMBLOB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -130,6 +130,11 @@ class Produto(Base):
     controla_validade: Mapped[bool]                 = mapped_column(Boolean, default= True, nullable=False)
     # Migração 013: lote separado da validade (produto pode ter um sem o outro).
     controla_lote:     Mapped[bool]                 = mapped_column(Boolean, default= True, nullable=False)
+    # Migração 014: um produto (item), vários EAN (produto_codigo).
+    revisao_pendente:  Mapped[bool]                 = mapped_column(Boolean, default=False, nullable=False)
+    unido_em_id:       Mapped[int | None]           = mapped_column(Integer, ForeignKey("produto.id"), nullable=True)
+    codigos:           Mapped[list["ProdutoCodigo"]] = relationship(back_populates="produto",
+                                                                     order_by="ProdutoCodigo.id")
 
     def __repr__(self):
         return f"<Produto {self.id}: {self.nome} [{self.ean}]>"
@@ -156,6 +161,10 @@ class Lote(Base):
     movimentacoes:       Mapped[list["Movimentacao"]]   = relationship(back_populates="lote")
     notificacoes:        Mapped[list["NotificacaoLog"]] = relationship(back_populates="lote")
     unidade_estoque:     Mapped[UnidadeEstoqueEnum]     = mapped_column(Enum(UnidadeEstoqueEnum), nullable=False)
+    # Migração 014: código (EAN) que entrou, fornecedor desta entrada e o nome do item na nota.
+    codigo_id:           Mapped[int | None]             = mapped_column(Integer, ForeignKey("produto_codigo.id"), nullable=True)
+    fornecedor:          Mapped[str | None]             = mapped_column(String(150), nullable=True)
+    descricao_nota:      Mapped[str | None]             = mapped_column(String(255), nullable=True)
 
     __table_args__ = (
         Index('idx_saida_estoque', 'produto_id', 'data_vencimento', 'criado_em'),
@@ -170,6 +179,72 @@ class Lote(Base):
 
     def __repr__(self):
         return f"<Lote {self.num_lote} | {self.produto_id} | vence {self.data_vencimento} | saldo {self.quantidade_atual}>"
+
+
+class OrigemCodigoEnum(str, enum.Enum):
+    cadastro = "cadastro"   # EAN com que o produto foi cadastrado
+    manual   = "manual"     # vinculado na entrada manual (T-07)
+    danfe    = "danfe"      # vinculado na entrada por DANFE (T-07c)
+    uniao    = "uniao"      # veio de outro produto numa união de duplicatas
+
+
+class ProdutoCodigo(Base):
+    """
+    Tabela: produto_codigo — MOD-02 (migração 014)
+    Um EAN ligado a um produto. O mesmo item pode ter vários EAN (fornecedores,
+    embalagens, fabricantes diferentes). Guarda o nome com que o EAN chegou.
+    conferido_em NULL = vínculo feito na entrada ainda não conferido por admin/TI.
+    """
+    __tablename__ = "produto_codigo"
+
+    id:            Mapped[int]              = mapped_column(Integer, primary_key=True, autoincrement=True)
+    produto_id:    Mapped[int]              = mapped_column(Integer, ForeignKey("produto.id"), nullable=False)
+    ean:           Mapped[str]              = mapped_column(String(20), nullable=False, unique=True)
+    nome_original: Mapped[str]              = mapped_column(String(255), nullable=False)
+    marca:         Mapped[str | None]       = mapped_column(String(100), nullable=True)
+    origem:        Mapped[OrigemCodigoEnum] = mapped_column(Enum(OrigemCodigoEnum), nullable=False,
+                                                            default=OrigemCodigoEnum.cadastro)
+    vinculado_por: Mapped[int | None]       = mapped_column(Integer, ForeignKey("usuario.id"), nullable=True)
+    vinculado_em:  Mapped[datetime]         = mapped_column(DateTime, nullable=False, default=func.now())
+    conferido_por: Mapped[int | None]       = mapped_column(Integer, ForeignKey("usuario.id"), nullable=True)
+    conferido_em:  Mapped[datetime | None]  = mapped_column(DateTime, nullable=True)
+
+    produto: Mapped["Produto"] = relationship(back_populates="codigos")
+
+
+class ProdutoUniao(Base):
+    """
+    Tabela: produto_uniao — MOD-02 (migração 014)
+    Registro de uma união de duplicatas (origem → destino), com o que foi
+    movido em `detalhe` (JSON: lotes e códigos) para poder desfazer.
+    """
+    __tablename__ = "produto_uniao"
+
+    id:              Mapped[int]             = mapped_column(Integer, primary_key=True, autoincrement=True)
+    origem_id:       Mapped[int]             = mapped_column(Integer, ForeignKey("produto.id"), nullable=False)
+    destino_id:      Mapped[int]             = mapped_column(Integer, ForeignKey("produto.id"), nullable=False)
+    usuario_id:      Mapped[int]             = mapped_column(Integer, ForeignKey("usuario.id"), nullable=False)
+    feito_em:        Mapped[datetime]        = mapped_column(DateTime, nullable=False)
+    minimo_anterior: Mapped[int]             = mapped_column(Integer, nullable=False)
+    minimo_origem:   Mapped[int]             = mapped_column(Integer, nullable=False)
+    desfeito_por:    Mapped[int | None]      = mapped_column(Integer, ForeignKey("usuario.id"), nullable=True)
+    desfeito_em:     Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    detalhe:         Mapped[dict]            = mapped_column(JSON, nullable=False)
+
+
+class ProdutoParDescartado(Base):
+    """
+    Tabela: produto_par_descartado — MOD-02 (migração 015)
+    Par sugerido como "provável duplicado" que admin/TI marcaram como
+    "Não é o mesmo". Guardado em ordem (produto_a_id < produto_b_id).
+    """
+    __tablename__ = "produto_par_descartado"
+
+    id:             Mapped[int]      = mapped_column(Integer, primary_key=True, autoincrement=True)
+    produto_a_id:   Mapped[int]      = mapped_column(Integer, ForeignKey("produto.id"), nullable=False)
+    produto_b_id:   Mapped[int]      = mapped_column(Integer, ForeignKey("produto.id"), nullable=False)
+    descartado_por: Mapped[int]      = mapped_column(Integer, ForeignKey("usuario.id"), nullable=False)
+    descartado_em:  Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
 
 class Movimentacao(Base):

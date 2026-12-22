@@ -12,6 +12,8 @@ from sqlalchemy import select
 from Modulo_04_notificacoes.notificacao_service import NotificacaoService
 from Modulo_06_dados import TipoMovimentacaoEnum, CentroAlocacaoEnum,UnidadeEstoqueEnum, get_session, Lote, Movimentacao, get_read_session, Produto, VwSaldoProduto
 from .produto_repo import ProdutoRepo
+from .codigo_repo import CodigoRepo
+from Modulo_06_dados import OrigemCodigoEnum
 from .lote_repo import LoteRepo, MovimentacaoRepo
 from .fefo_selector import FEFOSelector
 
@@ -90,7 +92,15 @@ class EstoqueService:
         fornecedor: str         = None,
         controla_validade: bool = True,
         controla_lote: bool     = True,
+        usuario_id: int | None  = None,
+        origem: OrigemCodigoEnum = OrigemCodigoEnum.cadastro,
+        revisao_pendente: bool  = False,
     ):
+        """
+        Cria o produto (o item) e o código do seu EAN, na mesma transação
+        (migração 014). revisao_pendente=True: cadastrado na entrada com
+        "não tenho certeza" — entra no aviso de revisão (admin/TI).
+        """
         # Validações
         if not nome or not nome.strip():
             raise ValueError("Nome do produto é obrigatório.")
@@ -112,8 +122,10 @@ class EstoqueService:
             ativo           = True,
             controla_validade= controla_validade,
             controla_lote   = controla_lote,
+            revisao_pendente= revisao_pendente,
         )
-        produto = ProdutoRepo.criar(dados)
+        # O código do próprio EAN não é "vínculo" a revisar: nasce conferido.
+        produto = CodigoRepo.criar_produto_com_codigo(dados, origem, usuario_id, conferido=True)
         logger.info("Produto criado: %s [EAN %s]", produto.nome, produto.ean)
         return produto
  
@@ -123,7 +135,14 @@ class EstoqueService:
             raise ValueError(f"EAN '{campos['ean']}' já cadastrado para outro produto.")
         if "estoque_minimo" in campos and campos["estoque_minimo"] < 0:
             raise ValueError("Estoque mínimo não pode ser negativo.")
+        ean_antigo = None
+        if "ean" in campos:
+            atual = ProdutoRepo.buscar_por_id(id_)
+            if atual and atual.ean != campos["ean"]:
+                ean_antigo = atual.ean
         produto = ProdutoRepo.atualizar(id_, campos)
+        if ean_antigo:
+            CodigoRepo.trocar_ean_principal(id_, ean_antigo, campos["ean"])
         logger.info("Produto atualizado: id=%s", id_)
         return produto
     
@@ -144,7 +163,9 @@ class EstoqueService:
         nota_fiscal:     str= None,
         unidade_estoque: str="",
         centro_alocacao: str = "deposito",
-        
+        ean_lido:        str | None = None,
+        fornecedor:      str | None = None,
+        descricao_nota:  str | None = None,
     ):
         """
         UC-04 — Registrar entrada manual.
@@ -177,6 +198,7 @@ class EstoqueService:
 
         dados = dict(
             produto_id         = produto_id,
+            **EstoqueService._origem_do_lote(produto, ean_lido, fornecedor, descricao_nota),
             num_lote           = lote_limpo,
             nota_fiscal        = nf_limpa,
             chave_acesso       = None,
@@ -199,6 +221,23 @@ class EstoqueService:
         return lote
     
     @staticmethod
+    def _origem_do_lote(produto, ean_lido: str | None, fornecedor: str | None,
+                        descricao_nota: str | None) -> dict:
+        """
+        Código (EAN) por onde o lote entrou, fornecedor DESTA entrada e o nome do
+        item na nota (migração 014). Sem EAN lido (ex.: busca por nome), vale o
+        principal do produto; sem fornecedor informado, o do cadastro.
+        """
+        codigo = CodigoRepo.buscar_codigo(ean_lido) if ean_lido else None
+        if codigo is None or codigo.produto_id != produto.id:
+            codigo = CodigoRepo.buscar_codigo(produto.ean)
+        return {
+            "codigo_id": codigo.id if codigo else None,
+            "fornecedor": (fornecedor or "").strip() or produto.fornecedor,
+            "descricao_nota": (descricao_nota or "").strip()[:255] or None,
+        }
+
+    @staticmethod
     def registrar_entrada_danfe(
         produto_id:      int,
         num_lote:        str,
@@ -211,6 +250,9 @@ class EstoqueService:
         data_fabricacao: date = None,
         unidade_estoque: str="cx",
         centro_alocacao: str = "deposito",
+        ean_lido:        str | None = None,
+        fornecedor:      str | None = None,
+        descricao_nota:  str | None = None,
     ):
         """
         RF-04b — Entrada assistida por chave de acesso DANFE.
@@ -227,9 +269,13 @@ class EstoqueService:
             raise ValueError("Valor unitário deve ser maior que zero.")
 
         valor_total = Decimal(str(valor_unitario)) * quantidade
+        produto = ProdutoRepo.buscar_por_id(produto_id)
+        if not produto:
+            raise ValueError(f"Produto {produto_id} não encontrado.")
 
         dados = dict(
             produto_id         = produto_id,
+            **EstoqueService._origem_do_lote(produto, ean_lido, fornecedor, descricao_nota),
             num_lote           = num_lote.strip(),
             nota_fiscal        = nota_fiscal.strip(),
             chave_acesso       = chave_acesso.strip(),

@@ -44,6 +44,11 @@ _PERMISSOES: dict[str,list[str]]={
     "registrar_transferencia": ["tecnico","admin", "ti"],
     "gerar_relatorio":    ["admin", "ti"],
     "alterar_estoque_minimo": ["admin", "ti"],
+    # Um produto, vários EAN (migração 014)
+    "vincular_codigo":    ["tecnico", "admin", "ti"],   # na entrada, com confirmação
+    "revisar_cadastro":   ["admin", "ti"],              # fila, conferir, confirmar, separar
+    "unir_produtos":      ["admin", "ti"],
+    "desfazer_uniao":     ["admin", "ti"],
     "gerenciar_usuarios": ["ti"],
     "acessar_backup":     ["ti"],
     "ver_log":            ["ti"],

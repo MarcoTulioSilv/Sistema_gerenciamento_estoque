@@ -30,7 +30,7 @@ Modulo_01_autenticacao/   # RBAC, login, sessão — AuthService, SessionManager
 Modulo_02_estoque/        # EstoqueService (produtos, lotes, entrada, retirada, TRANSFERÊNCIA, NF-e/DANFE),
                            # ProdutoRepo, LoteRepo (+ MovimentacaoRepo), FEFOSelector, PlanoManual
 Modulo_03_relatorios/     # RelatorioService (5 relatórios: movimentação, estoque atual, a vencer,
-                           # lotes vencidos, CONSUMO MÉDIO), XlsxBuilder, GrupoConsumoRepo
+                           # lotes vencidos, CONSUMO MÉDIO), XlsxBuilder
 Modulo_04_notificacoes/   # NotificacaoService (alertas de vencimento/estoque baixo por e-mail),
                            # scheduler (APScheduler), GmailClient, JobLogRepo
 Modulo_05_admin/          # UsuarioService, ConfigService, BackupManager (backup manual via T-18)
@@ -50,8 +50,10 @@ scripts/                   # utilitários avulsos (testar_sintaxe.py)
 - **Paleta de cores**: uma fonte só, `gui/componentes/tema.py` — antes cada tela redefinia as mesmas cores.
 - **Nomenclatura**: snake_case consistente (havia camelCase remanescente em `gui/app.py`, corrigido).
 - **Logging**: `logging` em todo lugar, sem `print()` de produção (havia alguns, corrigidos).
-- **Grupos de consumo**: telas de relatório permitem agrupar produtos "irmãos" (mesmo item, marcas
-  diferentes) por palavra-chave — tabela `grupo_consumo`, gerenciada por popup em T-11 (criar/editar/remover).
+- **Um produto, vários EAN** (migrações 014–016, substitui os antigos "grupos de consumo" por
+  palavra-chave): o produto é o item e cada EAN é um código ligado a ele (`produto_codigo`, com o nome
+  original e a marca); o fornecedor fica no lote. Duplicatas são unidas na Revisão de cadastro (T-31,
+  admin/TI) — a comparação de nomes só sugere. `grupo_consumo` foi removida (016).
 - **Índices/colunas de mês em relatórios**: `RelatorioService.buscar_dados_consumo_medio` já lida com
   o sistema estar em produção há pouco tempo — meses sem dado real aparecem como "—", não como "0",
   pra não distorcer a média.
@@ -98,7 +100,7 @@ Tarefas pra pegar o código de erro exato, em vez de continuar tentando às cega
 4. Eficiência: N+1 em `NotificacaoService` (envio de alertas), índices de banco reais adicionados.
 5. Bugfix: `vw_saldo_produtos` zerava produtos "de consumo" (sem data de vencimento) — view corrigida.
 6. Feature nova: relatório de **Consumo Médio** (T-11) — presets de 3/6 meses, colunas por mês,
-   agrupamento por palavra-chave (`grupo_consumo`), exportação XLSX com título mesclado e congelamento
+   por produto (o antigo agrupamento por palavra-chave foi removido na 016), exportação XLSX com título mesclado e congelamento
    de painel corrigido, download direto além de envio por e-mail.
 7. Pipeline de build/deploy: fonte única de versão (ver seção acima).
 8. Troubleshooting do backup automático no servidor (ver seção acima — em aberto).

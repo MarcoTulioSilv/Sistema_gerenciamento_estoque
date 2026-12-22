@@ -6,7 +6,7 @@ interface pública do modulo de dados
 from .database import init_db, get_session, get_read_session, get_engine, trava_global, Base
 from .models import  (
     Usuario, Produto, Lote, Movimentacao, ProdutoCodigo, ProdutoUniao, OrigemCodigoEnum, ProdutoParDescartado,
-    NotificacaoLog, JobLog, Configuracao, RelatorioAgendamento, GrupoConsumo,
+    NotificacaoLog, JobLog, Configuracao, RelatorioAgendamento,
     PerfilEnum, CentroAlocacaoEnum, UnidadeEstoqueEnum,
     TipoMovimentacaoEnum, TipoAlertaEnum, PeriodicidadeEnum, TipoRelatorioEnum, VwSaldoProduto,
     Localizacao, BemPatrimonial, MovimentacaoBem, BaixaBem,
@@ -20,7 +20,7 @@ from .models import  (
 __all__ = [
     "init_db", "get_session", "get_read_session", "get_engine", "trava_global", "Base",
     "Usuario", "Produto", "Lote", "Movimentacao", "ProdutoCodigo", "ProdutoUniao", "OrigemCodigoEnum", "ProdutoParDescartado",
-    "NotificacaoLog", "JobLog", "Configuracao", "RelatorioAgendamento", "GrupoConsumo",
+    "NotificacaoLog", "JobLog", "Configuracao", "RelatorioAgendamento",
     "PerfilEnum", "CentroAlocacaoEnum", "UnidadeEstoqueEnum",
     "TipoMovimentacaoEnum", "TipoAlertaEnum", "PeriodicidadeEnum", "TipoRelatorioEnum", "VwSaldoProduto",
     "Localizacao", "BemPatrimonial", "MovimentacaoBem", "BaixaBem",

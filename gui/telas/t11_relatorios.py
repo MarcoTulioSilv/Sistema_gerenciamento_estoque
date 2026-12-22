@@ -14,12 +14,15 @@ from gui.componentes.calendario import adicionar_calendario_periodo
 from gui.componentes.form_widgets import FeedbackBanner, botao_voltar_se_houver
 from gui.componentes.filtro_multiselect import FiltroMultiSelect
 from Modulo_03_relatorios import RelatorioService
+from Modulo_02_estoque import CadastroService
+from gui.componentes.carga_fundo import CargaFundo
 
 logger = logging.getLogger(__name__)
 
 # Paleta de Cores do Projeto
 from gui.componentes.tema import (
-    ALTURA_TOPBAR, COR_AZUL, COR_AZUL_E, COR_AZUL_H, COR_AZUL_M, COR_BRANCO, COR_CINZA_B,
+    ALTURA_TOPBAR, COR_AMBER_BG, COR_AMBER_BORDA, COR_AMBER_H, COR_AMBER_T,
+    COR_AZUL, COR_AZUL_E, COR_AZUL_H, COR_AZUL_M, COR_BRANCO, COR_CINZA_B,
     COR_CINZA_E, COR_TEXTO, COR_TEXTO_AUX, COR_TEXTO_FORTE, COR_TEXTO_SEC, COR_VERDE_E,
     COR_VERDE_EH, COR_VERM, COR_VERM_BG, COR_VERM_BORDA, FONTE_AUX, FONTE_CORPO, FONTE_ROTULO,
     FONTE_SECAO, FONTE_TITULO, fonte,
@@ -33,6 +36,7 @@ class TelaCentralRelatorios(ctk.CTkFrame):
         super().__init__(master, fg_color=COR_CINZA_E, corner_radius=0)
         self._usuario     = usuario
         self._on_navigate = on_navigate
+        self._carga = CargaFundo(self)
         self._estilizar_treeview()
         self._construir()
         self._carregar_ultimo_envio()
@@ -97,6 +101,70 @@ class TelaCentralRelatorios(ctk.CTkFrame):
 
         self._renderizar_cards()
 
+    def _faixa_revisao(self):
+        """
+        Faixa fina "Revisão de cadastro" acima dos relatórios (um produto, vários
+        EAN): quantos itens a revisar e prováveis duplicados; "Abrir revisão ›".
+        Os números chegam em segundo plano; a faixa aparece já com "—".
+        """
+        faixa = ctk.CTkFrame(self._container, fg_color=COR_AMBER_BG, corner_radius=6, border_width=1,
+                             border_color=COR_AMBER_BORDA, height=44)
+        faixa.pack(fill="x", pady=(0, 8))
+        faixa.pack_propagate(False)
+        ctk.CTkButton(faixa, text="Abrir revisão ›", width=130, height=30, fg_color=COR_AMBER_T,
+                      hover_color=COR_AMBER_H, text_color=COR_BRANCO, font=fonte(FONTE_CORPO, negrito=True),
+                      command=lambda: self._on_navigate("revisao_cadastro")).pack(side="right", padx=8)
+        ctk.CTkLabel(faixa, text="Revisão de cadastro", font=fonte(FONTE_CORPO, negrito=True),
+                     text_color=COR_AMBER_T).pack(side="left", padx=(14, 10))
+        self._selo_revisao = ctk.CTkLabel(faixa, text=" — a revisar ", font=fonte(FONTE_ROTULO, negrito=True),
+                                          text_color=COR_AMBER_T, fg_color=COR_BRANCO, corner_radius=6)
+        self._selo_revisao.pack(side="left")
+        self._lbl_revisao = ctk.CTkLabel(faixa, text="·  mesmo item com vários códigos de barras",
+                                         font=fonte(FONTE_AUX), text_color=COR_AMBER_T, anchor="w")
+        self._lbl_revisao.pack(side="left", padx=10, fill="x", expand=True)
+        uid = self._usuario.id
+        self._carga.executar("revisao", lambda: (CadastroService.resumo_revisao(),
+                                                 CadastroService.contar_provaveis_duplicados(uid)),
+                             self._aplicar_revisao,
+                             lambda exc: logger.error("Falha ao contar revisões de cadastro: %s", exc))
+
+    def _faixa_em_revisao(self):
+        """
+        Consumo médio: avisa quantos produtos estão "em revisão" (cadastro
+        incerto, linha própria marcada) — o número deles pode mudar ao unir.
+        Some se não houver nenhum.
+        """
+        faixa = ctk.CTkFrame(self._container, fg_color=COR_AMBER_BG, corner_radius=6, border_width=1,
+                             border_color=COR_AMBER_BORDA, height=40)
+        faixa.pack_propagate(False)
+        ctk.CTkButton(faixa, text="Revisar ›", width=100, height=28, fg_color=COR_AMBER_T,
+                      hover_color=COR_AMBER_H, text_color=COR_BRANCO, font=fonte(FONTE_CORPO, negrito=True),
+                      command=lambda: self._on_navigate("revisao_cadastro")).pack(side="right", padx=8)
+        lbl = ctk.CTkLabel(faixa, text="", font=fonte(FONTE_AUX, negrito=True), text_color=COR_AMBER_T, anchor="w")
+        lbl.pack(side="left", padx=14, fill="x", expand=True)
+
+        def aplicar(resumo):
+            try:
+                if resumo.pendentes > 0:
+                    lbl.configure(text=f"⚠  {resumo.pendentes} produto(s) em revisão de cadastro aparecem em "
+                                       f"linha própria, marcados “(em revisão)”: o consumo deles pode mudar "
+                                       f"quando forem unidos ao produto certo.")
+                    faixa.pack(fill="x", pady=(0, 8), after=self._container.winfo_children()[1])
+            except Exception:
+                pass   # trocou de tela antes da contagem chegar
+
+        self._carga.executar("em_revisao", CadastroService.resumo_revisao, aplicar,
+                             lambda exc: logger.error("Falha ao contar produtos em revisão: %s", exc))
+
+    def _aplicar_revisao(self, resultado):
+        resumo, duplicados = resultado
+        try:
+            self._selo_revisao.configure(text=f" {resumo.total} a revisar ")
+            self._lbl_revisao.configure(text=f"·  {duplicados} prováveis duplicados  ·  "
+                                             f"mesmo item com vários códigos de barras")
+        except Exception:
+            pass   # faixa destruída (trocou para a visualização de um relatório)
+
     def _limpar_container(self):
         """Remove todos os widgets da tela atual para renderizar a próxima."""
         for widget in self._container.winfo_children():
@@ -114,6 +182,8 @@ class TelaCentralRelatorios(ctk.CTkFrame):
     def _renderizar_cards(self):
         self._limpar_container()
         self._lbl_titulo_topbar.configure(text="Central de relatórios")
+
+        self._faixa_revisao()
 
         scroll = ctk.CTkScrollableFrame(self._container, fg_color=COR_CINZA_E, corner_radius=0)
         scroll.pack(fill="both", expand=True)
@@ -206,8 +276,8 @@ class TelaCentralRelatorios(ctk.CTkFrame):
         self._card_consumo = _CardRelatorio(
             scroll, titulo="Consumo médio por produto",
             descricao="Total consumido (saídas) e média mensal por produto ativo,\n"
-                      "no período selecionado. Use a busca para agrupar produtos\n"
-                      "equivalentes (ex.: marcas diferentes do mesmo item).",
+                      "no período selecionado. Marcas e códigos diferentes do mesmo\n"
+                      "item são unidos na revisão de cadastro.",
             cor_btn=COR_AZUL_M, texto_btn="Visualizar Relatório",
         )
         self._card_consumo.grid(row=2, column=0, padx=(0, 8), pady=(0, 8), sticky="nsew")
@@ -225,13 +295,6 @@ class TelaCentralRelatorios(ctk.CTkFrame):
         self._opt_periodo_consumo.set("3 meses")
         self._opt_periodo_consumo.pack(side="left", padx=(6, 0))
 
-        ctk.CTkButton(
-            per_frame_consumo, text="⚙ Gerenciar Grupos", width=150, height=28,
-            fg_color=COR_BRANCO, text_color=COR_TEXTO_FORTE,
-            border_width=1, border_color=COR_CINZA_B, hover_color=COR_CINZA_E,
-            font=fonte(FONTE_CORPO),
-            command=self._abrir_gerenciar_grupos,
-        ).pack(side="left", padx=(10, 0))
 
         self._card_consumo.configurar_acao(self._iniciar_vis_consumo_medio)
 
@@ -240,7 +303,7 @@ class TelaCentralRelatorios(ctk.CTkFrame):
     def _iniciar_vis_consumo_medio(self):
         meses = int(self._opt_periodo_consumo.get().split()[0])
         rotulos_meses = RelatorioService.rotulos_meses_consumo(meses)
-        colunas = ["Produto/Grupo", *rotulos_meses, "Total Consumido", "Média Mensal", "Variação (%)"]
+        colunas = ["Produto", *rotulos_meses, "Total Consumido", "Média Mensal", "Variação (%)"]
         self._abrir_tabela(
             f"Consumo Médio ({meses} meses: {rotulos_meses[0]} a {rotulos_meses[-1]})",
             colunas,
@@ -248,6 +311,7 @@ class TelaCentralRelatorios(ctk.CTkFrame):
             RelatorioService.enviar_consumo_medio,
             RelatorioService.gerar_consumo_medio,
             args_base=(meses,),
+            aviso_revisao=True,
         )
 
     def _iniciar_vis_movimentacao(self):
@@ -275,7 +339,7 @@ class TelaCentralRelatorios(ctk.CTkFrame):
 
     def _abrir_tabela(self, titulo_relatorio, colunas, func_buscar_dados, servico_enviar,
                        servico_gerar=None, filtros_config=None, args_base=(),
-                       func_mapear_usuarios=None):
+                       func_mapear_usuarios=None, aviso_revisao=False):
         """
         `servico_enviar`/`servico_gerar` são as referências "puras" do
         método de serviço (não closures pré-montadas) — a chamada final só
@@ -354,6 +418,9 @@ class TelaCentralRelatorios(ctk.CTkFrame):
         )
         btn_limpar.pack(side="right", padx=(4, 12), pady=10)
 
+        if aviso_revisao:
+            self._faixa_em_revisao()
+
         # 3. Frame da Tabela e Scrollbars
         frame_tabela = ctk.CTkFrame(self._container, fg_color=COR_BRANCO, corner_radius=6)
         frame_tabela.pack(fill="both", expand=True)
@@ -367,7 +434,7 @@ class TelaCentralRelatorios(ctk.CTkFrame):
             self._tree.heading(col, text=col)
             if col in ("Produto", "Fornecedor"):
                 self._tree.column(col, width=240, minwidth=180, anchor="w", stretch=True)
-            elif col == "Produto/Grupo":
+            elif col == "Produto":
                 self._tree.column(col, width=260, minwidth=200, anchor="w", stretch=True)
             else:
                 self._tree.column(col, width=115, minwidth=100, anchor="center", stretch=False)
@@ -610,164 +677,6 @@ class TelaCentralRelatorios(ctk.CTkFrame):
                 self.after(0, lambda: self._banner.erro(f"Falha ao baixar relatório: {exc}"))
 
         threading.Thread(target=_run, daemon=True).start()
-
-    # ── Popup: gerenciar grupos de consumo ────────────────────────────────────
-
-    def _abrir_gerenciar_grupos(self):
-        popup = ctk.CTkToplevel(self)
-        popup.title("Gerenciar Grupos de Consumo")
-        popup.geometry("560x540")
-        popup.transient(self)
-        popup.grab_set()
-
-        ctk.CTkLabel(
-            popup, text="Grupos de Consumo",
-            font=fonte(FONTE_SECAO, negrito=True), text_color=COR_AZUL,
-        ).pack(pady=(16, 4), padx=20, anchor="w")
-        ctk.CTkLabel(
-            popup,
-            text="Produtos que contenham TODAS as palavras-chave de um grupo\n"
-                 "(sem diferenciar maiúsculas/minúsculas) aparecem somados nesse\n"
-                 "grupo no relatório de consumo médio.",
-            text_color=COR_TEXTO_SEC, font=fonte(FONTE_AUX), justify="left",
-        ).pack(padx=20, anchor="w")
-
-        frame_lista = ctk.CTkScrollableFrame(popup, fg_color=COR_CINZA_E, height=240)
-        frame_lista.pack(fill="both", expand=True, padx=20, pady=(10, 10))
-
-        frame_form = ctk.CTkFrame(popup, fg_color=COR_BRANCO, corner_radius=6,
-                                   border_width=1, border_color=COR_CINZA_B)
-        frame_form.pack(fill="x", padx=20, pady=(0, 10))
-
-        ctk.CTkLabel(frame_form, text="Nome do grupo:", text_color=COR_TEXTO_SEC,
-                     font=fonte(FONTE_AUX)).pack(anchor="w", padx=12, pady=(10, 0))
-        entry_nome = ctk.CTkEntry(frame_form, height=30, corner_radius=6)
-        entry_nome.pack(fill="x", padx=12, pady=(2, 8))
-
-        ctk.CTkLabel(frame_form, text="Palavras-chave (separadas por vírgula):",
-                     text_color=COR_TEXTO_SEC, font=fonte(FONTE_AUX)).pack(anchor="w", padx=12)
-        entry_termos = ctk.CTkEntry(frame_form, height=30, corner_radius=6,
-                                     placeholder_text="ex.: dip, 500mg")
-        entry_termos.pack(fill="x", padx=12, pady=(2, 6))
-
-        lbl_erro = ctk.CTkLabel(frame_form, text="", text_color=COR_VERM, font=fonte(FONTE_AUX))
-        lbl_erro.pack(anchor="w", padx=12)
-
-        frame_botoes_form = ctk.CTkFrame(frame_form, fg_color="transparent")
-        frame_botoes_form.pack(fill="x", padx=12, pady=(4, 10))
-
-        estado = {"editando_id": None}
-
-        btn_salvar = ctk.CTkButton(frame_botoes_form, text="+ Adicionar", width=120, height=30,
-                                    fg_color=COR_AZUL_M, text_color=COR_BRANCO, hover_color=COR_AZUL_H)
-        btn_salvar.pack(side="left")
-
-        btn_cancelar_edicao = ctk.CTkButton(
-            frame_botoes_form, text="Cancelar edição", width=120, height=30,
-            fg_color=COR_TEXTO_SEC, hover_color=COR_TEXTO,
-        )
-
-        def _limpar_form():
-            estado["editando_id"] = None
-            entry_nome.delete(0, "end")
-            entry_termos.delete(0, "end")
-            lbl_erro.configure(text="")
-            btn_salvar.configure(text="+ Adicionar")
-            btn_cancelar_edicao.pack_forget()
-
-        def _recarregar_lista():
-            for w in frame_lista.winfo_children():
-                w.destroy()
-            try:
-                grupos = RelatorioService.listar_grupos_consumo()
-            except Exception as exc:
-                logger.error("Erro ao carregar grupos de consumo: %s", exc)
-                ctk.CTkLabel(frame_lista, text=f"Erro ao carregar grupos: {exc}",
-                             text_color=COR_VERM).pack(pady=10)
-                return
-
-            if not grupos:
-                ctk.CTkLabel(frame_lista, text="Nenhum grupo cadastrado ainda.",
-                             text_color=COR_TEXTO_AUX).pack(pady=10)
-                return
-
-            for g in grupos:
-                row = ctk.CTkFrame(frame_lista, fg_color=COR_BRANCO, corner_radius=6)
-                row.pack(fill="x", pady=4, padx=2)
-                info = ctk.CTkFrame(row, fg_color="transparent")
-                info.pack(side="left", fill="x", expand=True, padx=10, pady=8)
-                ctk.CTkLabel(info, text=g.nome, font=fonte(FONTE_ROTULO, negrito=True),
-                             text_color=COR_TEXTO_FORTE, anchor="w").pack(anchor="w")
-                ctk.CTkLabel(info, text=g.termos_chave, font=fonte(FONTE_AUX),
-                             text_color=COR_TEXTO_AUX, anchor="w").pack(anchor="w")
-
-                ctk.CTkButton(
-                    row, text="Editar", width=64, height=26,
-                    fg_color=COR_BRANCO, text_color=COR_TEXTO_FORTE, border_width=1,
-                    border_color=COR_CINZA_B, hover_color=COR_CINZA_E,
-                    font=fonte(FONTE_CORPO),
-                    command=lambda g=g: _carregar_para_edicao(g),
-                ).pack(side="right", padx=(0, 8), pady=8)
-                ctk.CTkButton(
-                    row, text="Remover", width=70, height=26,
-                    fg_color=COR_BRANCO, text_color=COR_VERM, border_width=1,
-                    border_color=COR_CINZA_B, hover_color=COR_VERM_BG,
-                    font=fonte(FONTE_CORPO),
-                    command=lambda g=g: _remover(g),
-                ).pack(side="right", padx=(0, 4), pady=8)
-
-        def _carregar_para_edicao(grupo):
-            estado["editando_id"] = grupo.id
-            entry_nome.delete(0, "end")
-            entry_nome.insert(0, grupo.nome)
-            entry_termos.delete(0, "end")
-            entry_termos.insert(0, grupo.termos_chave)
-            lbl_erro.configure(text="")
-            btn_salvar.configure(text="Salvar edição")
-            btn_cancelar_edicao.pack(side="left", padx=(8, 0))
-
-        def _remover(grupo):
-            if not messagebox.askyesno(
-                "Remover grupo",
-                f"Remover o grupo \"{grupo.nome}\"?\n"
-                "Os produtos voltam a aparecer individualmente no relatório."
-            ):
-                return
-            try:
-                RelatorioService.remover_grupo_consumo(grupo.id)
-                if estado["editando_id"] == grupo.id:
-                    _limpar_form()
-                _recarregar_lista()
-            except Exception as exc:
-                logger.error("Erro ao remover grupo de consumo: %s", exc)
-                messagebox.showerror("Erro", f"Falha ao remover grupo: {exc}")
-
-        def _salvar():
-            nome = entry_nome.get().strip()
-            termos = entry_termos.get().split(",")
-            try:
-                if estado["editando_id"] is None:
-                    RelatorioService.criar_grupo_consumo(nome, termos)
-                else:
-                    RelatorioService.editar_grupo_consumo(estado["editando_id"], nome, termos)
-                _limpar_form()
-                _recarregar_lista()
-            except ValueError as exc:
-                lbl_erro.configure(text=str(exc))
-            except Exception as exc:
-                logger.error("Erro ao salvar grupo de consumo: %s", exc)
-                lbl_erro.configure(text=f"Erro ao salvar: {exc}")
-
-        btn_salvar.configure(command=_salvar)
-        btn_cancelar_edicao.configure(command=_limpar_form)
-
-        ctk.CTkButton(
-            popup, text="Fechar", width=100, height=32,
-            fg_color="transparent", border_width=1, text_color=COR_TEXTO,
-            command=popup.destroy,
-        ).pack(pady=(0, 16))
-
-        _recarregar_lista()
 
     def _carregar_ultimo_envio(self):
         try:

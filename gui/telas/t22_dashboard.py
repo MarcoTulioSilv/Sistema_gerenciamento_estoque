@@ -26,7 +26,7 @@ import customtkinter as ctk
 from customtkinter import ThemeManager
 from PIL import Image, ImageDraw
 
-from Modulo_02_estoque import DashboardService
+from Modulo_02_estoque import CadastroService, DashboardService
 from Modulo_02_estoque.dashboard_service import (
     COBERTURA_LIMITE_DIAS, COBERTURA_REFERENCIA_DIAS, SEMANAS_VENCIMENTO,
 )
@@ -36,7 +36,7 @@ from gui.componentes.grafico_canvas import GraficoBarras, GraficoColunas, ItemBa
 from gui.componentes.popup_lista import PopupLista
 from gui.componentes.tabela_canvas import Coluna, Texto
 from gui.componentes.tema import (
-    ALTURA_TOPBAR, COR_AMBER, COR_AMBER_T, COR_AZUL, COR_AZUL_BG, COR_AZUL_H, COR_AZUL_M, COR_BRANCO,
+    ALTURA_TOPBAR, COR_AMBER, COR_AMBER_BG, COR_AMBER_BORDA, COR_AMBER_H, COR_AMBER_T, COR_AZUL, COR_AZUL_BG, COR_AZUL_H, COR_AZUL_M, COR_BRANCO,
     COR_CINZA_B, COR_CINZA_E, COR_TEXTO, COR_TEXTO_AUX, COR_TEXTO_FORTE, COR_VERDE_E, COR_VERM,
     FONTE_AUX, FONTE_CORPO, FONTE_DESTAQUE, FONTE_TITULO, fonte,
 )
@@ -224,7 +224,20 @@ class TelaDashboard(ctk.CTkFrame):
             self._btns_periodo[dias] = b
         self._pintar_periodo()
 
+        # Faixa "em revisão" (cadastro incerto pode mudar os números por produto). Oculta sem pendentes.
+        self._faixa_revisao = ctk.CTkFrame(self, fg_color=COR_AMBER_BG, corner_radius=6, border_width=1,
+                                           border_color=COR_AMBER_BORDA, height=36)
+        self._faixa_revisao.pack_propagate(False)
+        if self._ver_valores:   # admin/TI revisam
+            ctk.CTkButton(self._faixa_revisao, text="Revisar ›", width=96, height=26, fg_color=COR_AMBER_T,
+                          hover_color=COR_AMBER_H, text_color=COR_BRANCO, font=fonte(FONTE_AUX, negrito=True),
+                          command=lambda: self._on_navigate("revisao_cadastro")).pack(side="right", padx=6)
+        self._lbl_faixa_revisao = ctk.CTkLabel(self._faixa_revisao, text="", font=fonte(FONTE_AUX, negrito=True),
+                                               text_color=COR_AMBER_T, anchor="w")
+        self._lbl_faixa_revisao.pack(side="left", padx=12, fill="x", expand=True)
+
         corpo = ctk.CTkFrame(self, fg_color="transparent")
+        self._corpo = corpo
         corpo.pack(fill="both", expand=True, padx=12, pady=10)
 
         # Indicadores
@@ -300,6 +313,16 @@ class TelaDashboard(ctk.CTkFrame):
 
     # ── Dados ─────────────────────────────────────────────────────────────────
 
+    def _aplicar_revisao(self, resumo):
+        if resumo.pendentes > 0:
+            self._lbl_faixa_revisao.configure(
+                text=f"⚠  {resumo.pendentes} produto(s) em revisão de cadastro: os números desses itens "
+                     f"podem mudar quando forem unidos ao produto certo.")
+            if not self._faixa_revisao.winfo_manager():
+                self._faixa_revisao.pack(fill="x", padx=12, pady=(8, 0), before=self._corpo)
+        else:
+            self._faixa_revisao.pack_forget()
+
     def _atualizar_indicadores(self):
         if self._timer_ind:
             self.after_cancel(self._timer_ind)
@@ -307,6 +330,8 @@ class TelaDashboard(ctk.CTkFrame):
         periodo = self._periodo
         self._carga.executar("indicadores", lambda: DashboardService.indicadores(periodo),
                              self._aplicar_indicadores, self._falha)
+        self._carga.executar("revisao", CadastroService.resumo_revisao, self._aplicar_revisao,
+                             lambda exc: logger.error("Falha ao contar produtos em revisão: %s", exc))
 
     def _atualizar_consumo(self):
         if self._timer_cons:

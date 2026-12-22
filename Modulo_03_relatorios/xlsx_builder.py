@@ -632,7 +632,7 @@ class XlsxBuilder:
     @staticmethod
     def consumo_medio(dados: list[list], meses_labels: list[str]) -> Path:
         """
-        Consumo (saídas) mês a mês, por grupo de consumo ou produto individual,
+        Consumo (saídas) mês a mês, por produto,
         nos últimos meses de calendário indicados em `meses_labels` (ex.:
         ["Jun/2026", "Jul/2026", "Ago/2026"]). `dados` já vem pronto de
         RelatorioService.buscar_dados_consumo_medio — cada linha é
@@ -646,7 +646,7 @@ class XlsxBuilder:
         st = _wb_styles()
 
         colunas = (
-            [("Produto/Grupo", 100)]
+            [("Produto", 100)]
             + [(label, 12) for label in meses_labels]
             + [("Total Consumido", 16), ("Média Mensal", 14), ("Variação (%)", 14)]
         )

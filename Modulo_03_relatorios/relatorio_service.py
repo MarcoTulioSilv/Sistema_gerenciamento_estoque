@@ -12,11 +12,10 @@ from .xlsx_builder import (
     SITUACAO_NORMAL, SITUACAO_ATENCAO, SITUACAO_VENCIDO,
     URGENCIA_CRITICO, URGENCIA_URGENTE, URGENCIA_ATENCAO,
 )
-from .grupo_consumo_repo import GrupoConsumoRepo
 from fuso_horario import formatar
 from Modulo_04_notificacoes.gmail_client import GmailClient
 from Modulo_06_dados import (
-    get_read_session, RelatorioAgendamento, get_session, JobLog, GrupoConsumo,
+    get_read_session, RelatorioAgendamento, get_session, JobLog,
     Movimentacao, Lote, Produto, Usuario, TipoMovimentacaoEnum, CentroAlocacaoEnum,
 )
 
@@ -337,10 +336,11 @@ class RelatorioService:
     def buscar_dados_consumo_medio(meses: int) -> tuple[list[str], list[list]]:
         """
         Consumo (saídas) mês a mês dos últimos `meses` meses de calendário,
-        agrupado por grupo de consumo (GrupoConsumo — produtos "irmãos" com
-        palavras-chave em comum) ou pelo próprio produto, se não pertencer a
-        nenhum grupo. Grupos/produtos sem nenhum uso no período (total = 0)
-        são omitidos — não há consumo médio a mostrar, só polui a listagem.
+        por produto ativo. Duplicatas do mesmo item são unidas no cadastro
+        (revisão, migração 014): o histórico dos lotes vem junto, então não há
+        agrupamento por nome aqui. Produto "em revisão" (cadastro incerto) sai
+        em linha própria, marcado. Produtos sem uso no período (total = 0) são
+        omitidos — não há consumo médio a mostrar, só polui a listagem.
 
         Retorna (rótulos_dos_meses, linhas), onde cada linha é
         [rótulo, mês1, mês2, ..., mêsN, total, média_mensal, variação].
@@ -355,28 +355,17 @@ class RelatorioService:
 
         with get_read_session() as s:
             produtos = (
-                s.query(Produto.id, Produto.nome)
+                s.query(Produto.id, Produto.nome, Produto.revisao_pendente)
                 .filter(Produto.ativo == True)
                 .all()
             )
-            grupos = s.query(GrupoConsumo).order_by(GrupoConsumo.id).all()
             s.expunge_all()
-
-            # Resolve produto_id -> rótulo da linha (nome do grupo ou do próprio produto).
-            # Primeiro grupo cadastrado que bater (todas as palavras-chave) vence.
-            grupos_parsed = [
-                (g.nome, [t.strip().lower() for t in g.termos_chave.split(",") if t.strip()])
-                for g in grupos
-            ]
-            produto_rotulo: dict[int, str] = {}
-            for pid, nome in produtos:
-                nome_lower = nome.lower()
-                rotulo = nome
-                for nome_grupo, termos in grupos_parsed:
-                    if termos and all(termo in nome_lower for termo in termos):
-                        rotulo = nome_grupo
-                        break
-                produto_rotulo[pid] = rotulo
+            # Rótulo da linha: o nome do produto ("(em revisão)" se o cadastro é incerto —
+            # pode ser unido a outro produto na revisão e o número mudar).
+            produto_rotulo: dict[int, str] = {
+                pid: f"{nome} (em revisão)" if pendente else nome
+                for pid, nome, pendente in produtos
+            }
 
             # Todas as movimentações do período inteiro, numa única query.
             inicio_total = dt.combine(periodos[0][0], dt.min.time())
@@ -458,44 +447,6 @@ class RelatorioService:
     def rotulos_meses_consumo(meses: int) -> list[str]:
         """Rótulos dos últimos `meses` meses de calendário (monta as colunas na UI sem ir ao banco)."""
         return [label for _, _, label in _ultimos_n_meses(meses, date.today())]
-
-    # ── Grupos de consumo (agrupamento por palavra-chave para consumo médio) ──
-
-    @staticmethod
-    def listar_grupos_consumo() -> list[GrupoConsumo]:
-        return GrupoConsumoRepo.listar()
-
-    @staticmethod
-    def criar_grupo_consumo(nome: str, termos: list[str]) -> None:
-        nome = nome.strip()
-        if not nome:
-            raise ValueError("Nome do grupo é obrigatório.")
-        termos_limpos = [t.strip() for t in termos if t.strip()]
-        if not termos_limpos:
-            raise ValueError("Informe ao menos uma palavra-chave.")
-        if GrupoConsumoRepo.buscar_por_nome(nome):
-            raise ValueError(f"Já existe um grupo chamado '{nome}'.")
-        GrupoConsumoRepo.criar(nome, ", ".join(termos_limpos))
-        logger.info("Grupo de consumo criado: %s (%s)", nome, termos_limpos)
-
-    @staticmethod
-    def editar_grupo_consumo(id_: int, nome: str, termos: list[str]) -> None:
-        nome = nome.strip()
-        if not nome:
-            raise ValueError("Nome do grupo é obrigatório.")
-        termos_limpos = [t.strip() for t in termos if t.strip()]
-        if not termos_limpos:
-            raise ValueError("Informe ao menos uma palavra-chave.")
-        existente = GrupoConsumoRepo.buscar_por_nome(nome)
-        if existente and existente.id != id_:
-            raise ValueError(f"Já existe um grupo chamado '{nome}'.")
-        GrupoConsumoRepo.atualizar(id_, nome, ", ".join(termos_limpos))
-        logger.info("Grupo de consumo editado: id=%s -> %s (%s)", id_, nome, termos_limpos)
-
-    @staticmethod
-    def remover_grupo_consumo(id_: int) -> None:
-        GrupoConsumoRepo.remover(id_)
-        logger.info("Grupo de consumo removido: id=%s", id_)
 
     # ── Agendamento (RF-21) ───────────────────────────────────────────────
  

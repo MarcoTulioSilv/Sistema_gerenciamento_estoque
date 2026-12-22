@@ -13,10 +13,10 @@ logger= logging.getLogger(__name__)
 
 from gui.componentes.carga_fundo import CargaFundo
 from gui.componentes.popup_lista import PopupLista
-from gui.componentes.tabela_canvas import Coluna, Texto
+from gui.componentes.tabela_canvas import Coluna, Selo, TabelaCanvas, Texto
 from gui.componentes.tema import (
     ALTURA_TOPBAR, COR_AMBER, COR_AMBER_BG, COR_AMBER_BORDA, COR_AMBER_H, COR_AMBER_T, COR_AZUL,
-    COR_BRANCO, COR_CINZA_B, COR_CINZA_E,
+    COR_BRANCO, COR_CINZA_B, COR_CINZA_E, COR_NEUTRO_BG, COR_TEXTO_SEC,
     COR_TEXTO_AUX, COR_VERM, COR_VERM_BG, COR_VERM_BORDA, COR_VERM_H, FONTE_AUX,
     FONTE_CORPO, FONTE_DESTAQUE, FONTE_ROTULO, FONTE_TITULO, fonte,
 )
@@ -31,6 +31,17 @@ _COLUNAS_VENCIDOS = [
     Coluna("Vencimento", 100, alinhar="center"),
     Coluna("Vencido há",  90, alinhar="center"),
 ]
+# Lotes a vencer em até 30 dias (quadro da tela). Duplo clique copia a célula;
+# clique/Ctrl+clique seleciona linhas e Ctrl+C copia com cabeçalho.
+_COLUNAS_A_VENCER = [
+    Coluna("Produto",    200, peso=4),
+    Coluna("Lote",       100, peso=1),
+    Coluna("Centro",      90),
+    Coluna("Qtd",         60, alinhar="center"),
+    Coluna("Vencimento", 100, alinhar="center"),
+    Coluna("Vence em",   110, alinhar="center"),
+]
+_DIAS_A_VENCER = 30
 _COLUNAS_ESTOQUE_BAIXO = [
     Coluna("Produto",        200, peso=1),
     Coluna("Saldo",           80, alinhar="center"),
@@ -46,12 +57,12 @@ def _consultar_kpis()->dict:
     kpis={
         "produtos_ativos":  0,
         "lotes_vencidos":   0,
-        "lotes_vencendo_15": 0,
+        "lotes_vencendo_30": 0,
         "estoque_baixo":    0,
         "mov_hoje":         0,
         "lista_vencidos":   [],   # SituacaoLoteDTO — pop-up do card "Lotes vencidos"
         "lista_estoque_baixo": [],  # linhas da vw_saldo_produtos — pop-up do card
-        "nomes_vencendo_15":[],
+        "lista_vencendo_30": [],  # SituacaoLoteDTO — quadro "Lotes a vencer em 30 dias"
     }
 
     try:
@@ -65,7 +76,7 @@ def _consultar_kpis()->dict:
         kpis["lista_estoque_baixo"] = EstoqueService.filtrar_abaixo_minimo(produtos_view)
         kpis["estoque_baixo"] = len(kpis["lista_estoque_baixo"])
 
-        # Lotes vencidos / vencendo em até 15 dias — só de produtos ativos,
+        # Lotes vencidos / vencendo em até 30 dias — só de produtos ativos,
         # como no Dashboard (T-22)
         for l in EstoqueService.listar_situacao_lotes(apenas_produtos_ativos=True):
             if l.data_vencimento is None:
@@ -73,11 +84,10 @@ def _consultar_kpis()->dict:
             if l.situacao == "vencido":
                 kpis["lotes_vencidos"] += 1
                 kpis["lista_vencidos"].append(l)
-            elif l.situacao in ("vence_7d", "vence_15d"):
-                kpis["lotes_vencendo_15"] += 1
-                kpis["nomes_vencendo_15"].append(
-                    f"• {l.produto_nome} (Lote: {l.num_lote}) - Vence em: "
-                    f"{l.data_vencimento.strftime('%d/%m/%Y')}")
+            elif l.situacao in ("vence_7d", "vence_15d", "vence_30d"):
+                kpis["lotes_vencendo_30"] += 1
+                kpis["lista_vencendo_30"].append(l)
+        kpis["lista_vencendo_30"].sort(key=lambda l: (l.data_vencimento, l.produto_nome or ""))
 
         # Movimentações do dia
         inicio_hoje= datetime.combine(hoje,datetime.min.time())
@@ -182,14 +192,14 @@ class TelaInicio(ctk.CTkFrame):
         frame_tab= ctk.CTkFrame(self,fg_color=COR_BRANCO,corner_radius=8,
                                 border_width=1,border_color=COR_CINZA_B)
         frame_tab.pack(fill="both", expand=True, padx=16,pady=12)
-        ctk.CTkLabel(frame_tab,text="Lotes a vencer em 15 dias",
-                     font=fonte(FONTE_ROTULO, negrito=True),
-                     text_color=COR_AZUL).pack(anchor="w",padx=14,pady=(10,4))
-        self._lbl_tabela_15= ctk.CTkLabel(
-            frame_tab,text="Carregando...",text_color=COR_TEXTO_AUX,
-            font=fonte(FONTE_CORPO), justify="left"
-        )
-        self._lbl_tabela_15.pack(anchor="w",padx=14,pady=(0,12))
+        self._lbl_titulo_30 = ctk.CTkLabel(frame_tab, text=f"Lotes a vencer em {_DIAS_A_VENCER} dias",
+                                           font=fonte(FONTE_ROTULO, negrito=True),
+                                           text_color=COR_AZUL)
+        self._lbl_titulo_30.pack(anchor="w",padx=14,pady=(10,4))
+        # Lista no canvas: dá para copiar lote e produto (duplo clique ou Ctrl+C).
+        self._tabela_30 = TabelaCanvas(frame_tab, _COLUNAS_A_VENCER, copiavel=True)
+        self._tabela_30.pack(fill="both", expand=True, padx=14, pady=(0, 12))
+        self._tabela_30.mostrar_mensagem("Carregando...")
 
     def _tornar_clicavel(self, card: ctk.CTkFrame, cor_destaque: str, ao_clicar):
         """
@@ -276,19 +286,37 @@ class TelaInicio(ctk.CTkFrame):
         else:
             self._banner.pack_forget()
         
-        # Tabela de lotes a vencer em 15 dias
-        n_15=kpis.get("lotes_vencendo_15",0)
-        if n_15>0: 
-           lista_detalhada="\n".join(kpis.get("nomes_vencendo_15",[]))
-           self._lbl_tabela_15.configure(
-                text=f"Lotes vencendo em até 15 dias({n_15}):\n {lista_detalhada}"
-           )
-        else:
-            self._lbl_tabela_15.configure(text="Nenhum lote a vencer nos proximos 15 dias.")
+        # Quadro de lotes a vencer em até 30 dias
+        self._preencher_a_vencer(kpis.get("lista_vencendo_30", []))
         
         #Timestamp
         self._timer=self.after(self.REFRESH_MS,self._atualizar)
     
+    def _preencher_a_vencer(self, lotes: list):
+        """Lotes a vencer em até 30 dias, do mais próximo ao mais distante, com a quantidade."""
+        hoje = date.today()
+        self._lbl_titulo_30.configure(text=f"Lotes a vencer em {_DIAS_A_VENCER} dias ({len(lotes)})")
+        posicao = self._tabela_30.posicao_rolagem()
+        self._tabela_30.limpar()
+        if not lotes:
+            self._tabela_30.mostrar_mensagem(f"Nenhum lote a vencer nos próximos {_DIAS_A_VENCER} dias.")
+            return
+        linhas = []
+        for l in lotes:
+            dias = (l.data_vencimento - hoje).days
+            texto = "hoje" if dias == 0 else f"{dias} dia(s)"
+            if dias <= 7:
+                selo = Selo(texto, COR_VERM_BG, COR_VERM)
+            elif dias <= 15:
+                selo = Selo(texto, COR_AMBER_BG, COR_AMBER_T)
+            else:
+                selo = Selo(texto, COR_NEUTRO_BG, COR_TEXTO_SEC)
+            linhas.append([Texto(l.produto_nome), Texto(l.num_lote or "S/L"),
+                           Texto(l.centro_alocacao.value.capitalize()), Texto(str(l.quantidade_atual)),
+                           Texto(l.data_vencimento.strftime("%d/%m/%Y")), selo])
+        self._tabela_30.adicionar_linhas(linhas)
+        self._tabela_30.rolar_para(posicao)   # o refresh de 2 min não perde a rolagem
+
     def _mostrar_detalhes_vencidos(self):
         """Pop-up (card "Lotes vencidos") com os lotes vencidos e a opção de dar baixa."""
         hoje = date.today()

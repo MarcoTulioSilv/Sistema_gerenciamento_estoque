@@ -21,7 +21,8 @@ import customtkinter as ctk
 from gui.componentes.form_widgets import (
     CampoBarras, CampoNome, SecaoFormulario, FeedbackBanner, Campo
 )
-from Modulo_02_estoque import EstoqueService, ProdutoRepo, LoteRepo, DanfeEntryAssistant
+from Modulo_02_estoque import EstoqueService, ProdutoRepo, LoteRepo, DanfeEntryAssistant, OrigemCodigoEnum
+from gui.componentes.janela_ean_novo import decidir_ean_novo
 from Modulo_02_estoque.sefaz_receiver import DadosSefaz  
 logger = logging.getLogger(__name__)
 
@@ -538,6 +539,7 @@ class TelaEntradaDANFE(ctk.CTkFrame):
             return
             
         item = self._itens_pendentes.pop(0)
+        self._item_atual = item      # nome do item na nota vai para o lote (migração 014)
         
        
         self._produto_sel = None
@@ -679,25 +681,42 @@ class TelaEntradaDANFE(ctk.CTkFrame):
             self._on_leitura_ean(p.ean)
 
     def _executar_cadastro_rapido(self):
+        """EAN novo parecido com produto existente abre a janela "EAN novo" (decidir_ean_novo)."""
         if not self._rap_nome.validar():
             return
+        decidir_ean_novo(self, self._ean_pendente, self._rap_nome.get().strip(),
+                         self._rap_marca.get().strip() or None, OrigemCodigoEnum.danfe, self._usuario.id,
+                         criar=self._criar_produto_rapido, usar_produto=self._usar_produto_existente,
+                         erro=self._banner.erro)
+
+    def _criar_produto_rapido(self, pendente: bool):
         try:
             produto = EstoqueService.criar_produto(
                 nome            = self._rap_nome.get().strip(),
                 ean             = self._ean_pendente,
                 fornecedor      = self._rap_fornecedor.get().strip() or None,
                 marca           = self._rap_marca.get().strip() or None,
-                controla_validade= bool(self._rap_ctl_val.get())
+                controla_validade= bool(self._rap_ctl_val.get()),
+                usuario_id      = self._usuario.id,
+                origem          = OrigemCodigoEnum.danfe,
+                revisao_pendente= pendente,
             )
             self._ean_pendente = None
             self._frame_rap.pack_forget()
             self._mostrar_produto(produto)
-            self._banner.sucesso(f"Produto '{produto.nome}' cadastrado.")
+            self._banner.sucesso(f"Produto '{produto.nome}' cadastrado"
+                                 + (" (pendente de revisão)." if pendente else "."))
         except ValueError as exc:
             self._banner.erro(str(exc))
         except Exception as exc:
             logger.error("Erro no cadastro rápido DANFE: %s", exc)
             self._banner.erro(f"Erro ao cadastrar: {exc}")
+
+    def _usar_produto_existente(self, produto, mensagem: str):
+        self._ean_pendente = None
+        self._frame_rap.pack_forget()
+        self._mostrar_produto(produto)
+        self._banner.sucesso(mensagem)
 
     def _cancelar_cadastro_rapido(self):
         self._frame_rap.pack_forget()
@@ -802,6 +821,9 @@ class TelaEntradaDANFE(ctk.CTkFrame):
                 quantidade      = qtd,
                 valor_unitario  = vunt,
                 usuario_id      = self._usuario.id,
+                ean_lido        = self._ean.get() or None,
+                fornecedor      = getattr(self, "_emitente_atual", None),
+                descricao_nota  = (getattr(self, "_item_atual", None) or {}).get("descricao"),
             )
         except ValueError as exc:
             self._banner.erro(str(exc))

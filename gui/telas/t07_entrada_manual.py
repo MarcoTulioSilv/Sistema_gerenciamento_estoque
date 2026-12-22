@@ -18,7 +18,8 @@ from gui.componentes.form_widgets import (
     CampoNome, CampoBarras, BotoesFormulario, SecaoFormulario, FeedbackBanner, Campo,
     CaixaSimNao,
 )
-from Modulo_02_estoque import EstoqueService, ProdutoRepo, LoteRepo
+from Modulo_02_estoque import EstoqueService, ProdutoRepo, LoteRepo, OrigemCodigoEnum
+from gui.componentes.janela_ean_novo import decidir_ean_novo
 from gui.telas.t07c_entrada_danfe import TelaEntradaDANFE
  
 logger = logging.getLogger(__name__)
@@ -370,15 +371,24 @@ class TelaEntradaManual(ctk.CTkFrame):
     # ── Cadastro rápido ───────────────────────────────────────────────────────
  
     def _executar_cadastro_rapido(self):
-        """Cadastra produto com dados mínimos e continua para o formulário do lote."""
+        """
+        Cadastra produto com dados mínimos e continua para o formulário do lote.
+        EAN novo cujo nome lembra um produto existente abre a janela "EAN novo"
+        (vincular / outro produto / não tenho certeza) — ver decidir_ean_novo.
+        """
         if not self._rap_nome.validar():
             return
- 
+        nome = self._rap_nome.get().strip()
+        marca = self._rap_marca.get().strip() or None
+        decidir_ean_novo(self, self._ean_pendente, nome, marca, OrigemCodigoEnum.manual, self._usuario.id,
+                         criar=self._criar_produto_rapido, usar_produto=self._usar_produto_existente,
+                         erro=self._banner.erro)
+
+    def _criar_produto_rapido(self, pendente: bool):
         ean       = self._ean_pendente
         nome      = self._rap_nome.get().strip()
         fornecedor= self._rap_fornecedor.get().strip() or None
         marca     = self._rap_marca.get().strip() or None
- 
         try:
             produto = EstoqueService.criar_produto(
                 nome            = nome,
@@ -388,11 +398,14 @@ class TelaEntradaManual(ctk.CTkFrame):
                 marca           = marca,
                 controla_validade= self.controla_val.get(),
                 controla_lote   = self.controla_lote.get(),
+                usuario_id      = self._usuario.id,
+                origem          = OrigemCodigoEnum.manual,
+                revisao_pendente= pendente,
             )
             self._produto_sel  = produto
             self._ean_pendente = None
-            logger.info("Produto criado via cadastro rápido em T-07: %s [%s]", nome, ean)
- 
+            logger.info("Produto criado via cadastro rápido em T-07: %s [%s]%s", nome, ean,
+                        " (pendente de revisão)" if pendente else "")
         except ValueError as exc:
             self._banner.erro(str(exc))
             return
@@ -400,13 +413,21 @@ class TelaEntradaManual(ctk.CTkFrame):
             logger.error("Erro no cadastro rápido: %s", exc)
             self._banner.erro(f"Erro ao cadastrar produto: {exc}")
             return
- 
+
         # Fecha mini-form e mostra card verde com produto recém-criado
         self._frame_cadastro_rapido.pack_forget()
         self._mostrar_produto(produto)
         self._banner.sucesso(
-            f"Produto '{nome}' cadastrado. Preencha os dados do lote para registrar a entrada.")
- 
+            f"Produto '{nome}' cadastrado" + (" (pendente de revisão)" if pendente else "")
+            + ". Preencha os dados do lote para registrar a entrada.")
+
+    def _usar_produto_existente(self, produto, mensagem: str):
+        """EAN vinculado a um produto já cadastrado: segue a entrada nele."""
+        self._ean_pendente = None
+        self._frame_cadastro_rapido.pack_forget()
+        self._mostrar_produto(produto)
+        self._banner.sucesso(mensagem + " Preencha os dados do lote.")
+
     def _cancelar_cadastro_rapido(self):
         self._frame_cadastro_rapido.pack_forget()
         self._ean_pendente = None
@@ -489,7 +510,8 @@ class TelaEntradaManual(ctk.CTkFrame):
                 valor_unitario          = vunt,
                 usuario_id              = self._usuario.id,
                 centro_alocacao         = self._centro.get(),
-                unidade_estoque         = self._unidade.get()
+                unidade_estoque         = self._unidade.get(),
+                ean_lido                = self._ean.get() or None,
             )
         except ValueError as exc:
             self._banner.erro(str(exc))

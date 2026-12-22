@@ -27,6 +27,7 @@ _TELA_MAE = {
     "movimentar_bem": "bens_patrimoniais",
     "novo_produto": "produtos",
     "editar_produto": "produtos",
+    "revisao_cadastro": "relatorios",   # sem item no menu: aberta pela T-02 ou pela T-11
 }
 
 
@@ -62,6 +63,7 @@ from gui.telas.t28_localizacoes      import TelaLocalizacoes
 from gui.telas.t26_inventario        import TelaInventario
 from gui.telas.t27_relatorios        import TelaRelatoriosPatrimonio
 from gui.telas.t30_log_patrimonio    import TelaLogPatrimonio
+from gui.telas.t31_revisao_cadastro  import TelaRevisaoCadastro
 
 # tema global
 aplicar_tema_ctk()
@@ -409,6 +411,9 @@ class SCEApp(ctk.CTk):
         
         if destino=="relatorios":
             return TelaCentralRelatorios(self._area_conteudo,usuario=self.usuario_logado,on_navigate=nav)
+
+        if destino=="revisao_cadastro":
+            return TelaRevisaoCadastro(self._area_conteudo, usuario=self.usuario_logado, on_navigate=nav)
         
         if destino=="agendamento":
             return TelaAgendamento(self._area_conteudo,usuario= self.usuario_logado, on_navigate= nav)

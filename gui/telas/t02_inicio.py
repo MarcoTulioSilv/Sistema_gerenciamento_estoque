@@ -7,7 +7,7 @@ import logging
 from datetime import date, datetime
 import customtkinter as ctk
 
-from Modulo_02_estoque import EstoqueService
+from Modulo_02_estoque import CadastroService, EstoqueService
 
 logger= logging.getLogger(__name__)
 
@@ -15,7 +15,8 @@ from gui.componentes.carga_fundo import CargaFundo
 from gui.componentes.popup_lista import PopupLista
 from gui.componentes.tabela_canvas import Coluna, Texto
 from gui.componentes.tema import (
-    ALTURA_TOPBAR, COR_AMBER, COR_AMBER_T, COR_AZUL, COR_BRANCO, COR_CINZA_B, COR_CINZA_E,
+    ALTURA_TOPBAR, COR_AMBER, COR_AMBER_BG, COR_AMBER_BORDA, COR_AMBER_H, COR_AMBER_T, COR_AZUL,
+    COR_BRANCO, COR_CINZA_B, COR_CINZA_E,
     COR_TEXTO_AUX, COR_VERM, COR_VERM_BG, COR_VERM_BORDA, COR_VERM_H, FONTE_AUX,
     FONTE_CORPO, FONTE_DESTAQUE, FONTE_ROTULO, FONTE_TITULO, fonte,
 )
@@ -104,6 +105,9 @@ class TelaInicio(ctk.CTkFrame):
         self._lista_vencidos = []        # preenchidas por _aplicar_kpis()
         self._lista_estoque_baixo = []
         self._carregado = False          # primeira carga já chegou?
+        # Aviso de revisão de cadastro (um produto, vários EAN): só admin e TI.
+        perfil = getattr(getattr(usuario, "perfil", None), "value", getattr(usuario, "perfil", ""))
+        self._ver_revisao = perfil in ("admin", "ti")
         self._carga = CargaFundo(self)
         self._construir()
         self._atualizar()
@@ -129,6 +133,20 @@ class TelaInicio(ctk.CTkFrame):
         )
         self._lbl_banner.pack(side="left",padx=14,pady=8)
         # Sem botão: a lista dos vencidos abre pelo card "Lotes vencidos".
+
+        # Aviso de revisão de cadastro (âmbar, oculto por padrão; só admin/TI):
+        # produtos "não tenho certeza" + EAN vinculados na entrada a conferir.
+        self._aviso_revisao = ctk.CTkFrame(self, fg_color=COR_AMBER_BG, corner_radius=6,
+                                           border_width=1, border_color=COR_AMBER_BORDA)
+        ctk.CTkButton(self._aviso_revisao, text="Revisar ›", width=110, height=30,
+                      fg_color=COR_AMBER_T, hover_color=COR_AMBER_H, text_color=COR_BRANCO,
+                      font=fonte(FONTE_CORPO, negrito=True),
+                      command=lambda: self._on_navigate and self._on_navigate("revisao_cadastro")
+                      ).pack(side="right", padx=10, pady=6)
+        self._lbl_aviso_revisao = ctk.CTkLabel(self._aviso_revisao, text="", text_color=COR_AMBER_T,
+                                               font=fonte(FONTE_CORPO, negrito=True), anchor="w",
+                                               justify="left", wraplength=820)
+        self._lbl_aviso_revisao.pack(side="left", padx=14, pady=8, fill="x", expand=True)
 
         #Grid de KPIs cards
         self._frame_kpis= ctk.CTkFrame(self, fg_color="transparent")
@@ -218,6 +236,18 @@ class TelaInicio(ctk.CTkFrame):
         """
         self._timer = None
         self._carga.executar("kpis", _consultar_kpis, self._aplicar_kpis, self._falha_kpis)
+        if self._ver_revisao:
+            self._carga.executar("revisao", CadastroService.resumo_revisao, self._aplicar_revisao,
+                                 lambda exc: logger.error("Falha ao contar revisões de cadastro: %s", exc))
+
+    def _aplicar_revisao(self, resumo):
+        if resumo.total > 0:
+            self._lbl_aviso_revisao.configure(
+                text=f"⚠  {resumo.total} produto(s) aguardando revisão de cadastro — códigos de barras "
+                     f"vinculados na entrada ou cadastros marcados “não tenho certeza”.")
+            self._aviso_revisao.pack(fill="x", padx=16, pady=(10, 0), before=self._frame_kpis)
+        else:
+            self._aviso_revisao.pack_forget()
 
     def _falha_kpis(self, exc):
         logger.error("Falha ao atualizar KPIs:%s", exc)
@@ -238,9 +268,11 @@ class TelaInicio(ctk.CTkFrame):
         # Banner de vencidos
         if n_venc>0:
             self._lbl_banner.configure(
-                text=f"ATENÇÂO {n_venc} lote(s) vencidos(s) com saldo em estoque\n", 
+                text=f"Atenção: {n_venc} lote(s) vencido(s) com saldo em estoque",
             )
-            self._banner.pack(fill="x", padx=16, pady=10, before= self._frame_kpis)
+            # acima do aviso de revisão, se houver (vencido é o alerta mais grave)
+            antes = self._aviso_revisao if self._aviso_revisao.winfo_manager() else self._frame_kpis
+            self._banner.pack(fill="x", padx=16, pady=(10, 0), before=antes)
         else:
             self._banner.pack_forget()
         

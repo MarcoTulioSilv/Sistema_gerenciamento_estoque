@@ -3,10 +3,15 @@ gui . telas . t03_produto.py
 Tela T-03 - Listagem de produtos - Técnico e ti
 """
 import logging
+from tkinter import messagebox
+
 import customtkinter as ctk
-from Modulo_02_estoque import EstoqueService
+from Modulo_02_estoque import CadastroService, EstoqueService
+from gui.componentes.popup_lista import PopupLista
+from fuso_horario import formatar
 
 from gui.componentes.carga_fundo import CargaFundo
+from gui.componentes.dialogo_unir import DialogoUnir
 from gui.componentes.tabela_canvas import TabelaCanvas, Coluna, Texto, Selo, Botao, Botoes
 
 logger= logging.getLogger(__name__)
@@ -18,11 +23,34 @@ from gui.componentes.tema import (
     fonte,
 )
 
+# Filtro de situação. O padrão mostra só os ativos (inclui "Em revisão" e
+# "Estoque baixo"); inativos e unidos ficam nos filtros próprios.
+_FILTRO_PADRAO = "Somente ativos"
+_FILTROS = [_FILTRO_PADRAO, "Todas as situações", "Somente inativos", "Unidos", "Estoque baixo"]
+
+# Escolha do produto a unir (pop-up de códigos › "Unir a outro produto…")
+_COLUNAS_ESCOLHA = [
+    Coluna("Produto", 220, peso=3),
+    Coluna("EAN",     130),
+    Coluna("Saldo",    70, alinhar="center"),
+    Coluna("",        100, alinhar="center"),
+]
+
 _STATUS_COR={
      "Ativo":          (COR_VERDE_BG, COR_VERDE_T),
     "Inativo":        (COR_NEUTRO_BG, COR_TEXTO_SEC),
     "Estoque baixo":  (COR_AMBER_BG, COR_AMBER_T),
+    "Em revisão":     (COR_AMBER_BG, COR_AMBER_T),   # cadastrado como "não tenho certeza" (migração 014)
+    "Unido":          (COR_NEUTRO_BG, COR_TEXTO_SEC), # duplicata unida a outro produto
 }
+
+# Pop-up "códigos de barras do produto" (clique no nome)
+_COLUNAS_CODIGOS = [
+    Coluna("EAN",           130),
+    Coluna("Nome original", 180, peso=3),
+    Coluna("Fornecedores",  120, peso=2),
+    Coluna("Vinculado",     120, alinhar="center"),
+]
 
 # Larguras mínimas na escala 1,0; as colunas com peso dividem a sobra e
 # quebram o texto. A soma das mínimas cabe em 1280×720 sem rolagem lateral.
@@ -52,9 +80,12 @@ class TelaProdutos(ctk.CTkFrame):
         self._carregando_pagina = False 
         self._timer_scroll = None
         self._dados_completos = []
+        self._codigos: dict[int, dict] = {}   # EAN de cada produto, pendente, unido (CadastroService)
         self._dados_prontos = False      # a lista do banco já chegou?
         self._estado_pendente = None     # restaurar_estado pedido antes de a lista chegar
         self._carga = CargaFundo(self)
+        perfil = getattr(getattr(usuario, "perfil", None), "value", getattr(usuario, "perfil", ""))
+        self._pode_unir = perfil in ("admin", "ti")   # conferido de novo no CadastroService
         self._construir()
         self._carregar_todos()
         self._monitorar_scroll()
@@ -83,10 +114,11 @@ class TelaProdutos(ctk.CTkFrame):
 
         self._opt_lista= ctk.CTkOptionMenu( 
             filt,
-            values=["Todas as situações", "Somente ativos", "Somente inativos", "Estoque baixo"],
+            values=_FILTROS,
             width=170, height=32, corner_radius=6,
             fg_color=COR_BRANCO, button_color=COR_AZUL_M, text_color=COR_TEXTO_FORTE,
             command=self._filtrar)
+        self._opt_lista.set(_FILTRO_PADRAO)
         self._opt_lista.pack(side="left", padx=(0,8))
 
         ctk.CTkButton(filt, text="Limpar", width=70, height=32,
@@ -107,14 +139,17 @@ class TelaProdutos(ctk.CTkFrame):
         com "Carregando..." e os filtros já usáveis."""
         self._dados_prontos = False
         self._tabela.mostrar_mensagem("Carregando...")
-        self._carga.executar("produtos", EstoqueService.listar_view_produtos,
+        # Saldos (view) + resumo dos códigos (todos os EAN, pendente, unido) numa carga só.
+        self._carga.executar("produtos",
+                             lambda: (EstoqueService.listar_view_produtos(), CadastroService.resumo_codigos()),
                              self._ao_carregar, self._falha_carga)
 
     def _falha_carga(self, exc: Exception):
         logger.error("Erro ao carregar produtos pela View: %s", exc)
-        self._ao_carregar([])
+        self._ao_carregar(([], {}))
 
-    def _ao_carregar(self, produtos_view):
+    def _ao_carregar(self, resultado):
+        produtos_view, self._codigos = resultado
         self._dados_completos = []
         try:
             for p in produtos_view:
@@ -122,8 +157,13 @@ class TelaProdutos(ctk.CTkFrame):
                 
                 ativo = bool(p.ativo)
                 
-                if not ativo:
+                info = self._codigos.get(p.id, {})
+                if info.get("unido_em"):
+                    status = "Unido"
+                elif not ativo:
                     status = "Inativo"
+                elif info.get("pendente"):
+                    status = "Em revisão"
                 elif p.estoque_minimo > 0 and saldo <= p.estoque_minimo:
                     status = "Estoque baixo"
                 else:
@@ -154,7 +194,8 @@ class TelaProdutos(ctk.CTkFrame):
         filtrados = []
         for p, saldo, status in self._dados_completos:
             nome_seguro = p.nome.lower() if p.nome else ""
-            ean_seguro  = p.ean.lower() if p.ean else ""
+            # busca em TODOS os EAN do produto (principal e vinculados)
+            ean_seguro  = " ".join(self._codigos.get(p.id, {}).get("eans") or [p.ean or ""]).lower()
             fornecedor_seguro = p.fornecedor.lower() if p.fornecedor else ""
             # 1. Filtro de Texto
             nome_ok = busca in nome_seguro or busca in ean_seguro or  busca in fornecedor_seguro
@@ -162,9 +203,11 @@ class TelaProdutos(ctk.CTkFrame):
             # 2. Filtro de Situação 
             status_ok = True
             if filtro_selecionado == "Somente ativos":
-                status_ok = p.ativo is True
+                status_ok = status not in ("Inativo", "Unido")
             elif filtro_selecionado == "Somente inativos":
-                status_ok = p.ativo is False
+                status_ok = status == "Inativo"          # inativado à mão; unidos têm filtro próprio
+            elif filtro_selecionado == "Unidos":
+                status_ok = status == "Unido"
             elif filtro_selecionado == "Estoque baixo":
                 status_ok = status == "Estoque baixo"
 
@@ -179,7 +222,7 @@ class TelaProdutos(ctk.CTkFrame):
 
     def _limpar_filtros(self):
         self._entry_busca.delete(0, "end")
-        self._opt_lista.set("Todas as situações")
+        self._opt_lista.set(_FILTRO_PADRAO)
         self._filtrar()
     
     def _renderizar(self, lista_produtos, indice_inicial: int):
@@ -192,8 +235,9 @@ class TelaProdutos(ctk.CTkFrame):
         for p, saldo, status in lista_produtos:
             pid = p.id
             linhas.append([
-                Texto(p.nome),
-                Texto(p.ean or "—"),
+                # clique no nome: nomes originais e EAN do produto
+                Texto(p.nome, cor=COR_AZUL, ao_clicar=lambda prod=p: self._mostrar_codigos(prod)),
+                Texto(self._texto_ean(p)),
                 Texto(p.marca or "—"),
                 Texto(p.fornecedor or "—"),
                 Texto(str(p.estoque_minimo)),
@@ -207,6 +251,106 @@ class TelaProdutos(ctk.CTkFrame):
                 ]),
             ])
         self._tabela.adicionar_linhas(linhas)
+
+    def _texto_ean(self, p) -> str:
+        eans = self._codigos.get(p.id, {}).get("eans") or []
+        principal = p.ean or (eans[0] if eans else "—")
+        extras = len(eans) - 1
+        return f"{principal} +{extras}" if extras > 0 else principal
+
+    def _mostrar_codigos(self, produto):
+        """Pop-up com os códigos de barras do produto: nome com que cada EAN chegou e fornecedores."""
+        try:
+            codigos = CadastroService.codigos_do_produto(produto.id)
+        except Exception as exc:
+            logger.error("Erro ao buscar códigos do produto %s: %s", produto.id, exc)
+            return
+        linhas = []
+        for c in codigos:
+            if c["origem"] == "cadastro" and not c["vinculado_por_nome"]:
+                vinculo = "cadastro"
+            else:
+                quem = c["vinculado_por_nome"] or "—"
+                vinculo = f"{quem} · {formatar(c['vinculado_em'], '%d/%m/%Y')}"
+                if not c["conferido_em"]:
+                    vinculo += " (a conferir)"
+            linhas.append([Texto(c["ean"], mono=True), Texto(c["nome_original"]),
+                           Texto(", ".join(c["fornecedores"]) or "—"), Texto(vinculo)])
+        acoes = None
+        if self._pode_unir and self._univel(produto.id):
+            acoes = [("Unir a outro produto…", COR_AZUL_M, COR_AZUL_H,
+                      lambda prod=produto: self._escolher_para_unir(prod))]
+        PopupLista(self, produto.nome, COR_AZUL, _COLUNAS_CODIGOS, linhas,
+                   texto="Códigos de barras deste produto e o nome com que cada um chegou nas notas:",
+                   vazio="Nenhum código cadastrado.", largura_ideal=820, acoes=acoes)
+
+    # ── União manual (sinônimos já cadastrados) — admin e TI ──────────────────
+
+    def _univel(self, produto_id: int) -> bool:
+        """Ativo e não unido: só esses entram numa união."""
+        info = self._codigos.get(produto_id, {})
+        return not info.get("unido_em") and any(
+            p.id == produto_id and p.ativo for p, _, _ in self._dados_completos or [])
+
+    def _escolher_para_unir(self, produto):
+        """Lista os produtos já carregados (ativos, não unidos) para escolher o que se une a este."""
+        candidatos = [(p, saldo) for p, saldo, status in self._dados_completos or []
+                      if p.id != produto.id and status not in ("Inativo", "Unido")]
+
+        def linhas_de(busca: str) -> list[list]:
+            busca = busca.lower().strip()
+            saida = []
+            for p, saldo in candidatos:
+                eans = " ".join(self._codigos.get(p.id, {}).get("eans") or [p.ean or ""]).lower()
+                if busca and busca not in (p.nome or "").lower() and busca not in eans:
+                    continue
+                saida.append([Texto(p.nome), Texto(self._texto_ean(p), mono=True), Texto(str(saldo)),
+                              Botoes([Botao("Escolher", lambda b=p.id: (popup.destroy(), self._abrir_unir(produto.id, b)),
+                                            cor=COR_BRANCO, fundo=COR_AZUL_M, hover=COR_AZUL_H, borda=COR_AZUL_M)])])
+            return saida
+
+        popup = PopupLista(self, f"Unir a: {produto.nome}", COR_AZUL, _COLUNAS_ESCOLHA, linhas_de(""),
+                           texto="Escolha o produto que é o mesmo item (ex.: outro nome ou outro fornecedor). "
+                                 "Na próxima janela você define o nome do produto unido e o estoque mínimo.",
+                           vazio="Nenhum outro produto ativo.", largura_ideal=760)
+        busca = ctk.CTkEntry(popup, placeholder_text="Buscar por nome ou EAN...", height=ALTURA_CONTROLE)
+        busca.pack(fill="x", padx=20, pady=(0, 8), before=popup.tabela)
+
+        def filtrar(_e=None):
+            popup.tabela.limpar()
+            linhas = linhas_de(busca.get())
+            if linhas:
+                popup.tabela.adicionar_linhas(linhas)
+            else:
+                popup.tabela.mostrar_mensagem("Nenhum produto encontrado.")
+        busca.bind("<KeyRelease>", filtrar)
+        popup.after(150, busca.focus_set)
+
+    def _abrir_unir(self, fica_id: int, outro_id: int):
+        uid = self._usuario.id
+        try:
+            a = CadastroService.detalhes_para_uniao(uid, fica_id)
+            b = CadastroService.detalhes_para_uniao(uid, outro_id)
+        except Exception as exc:
+            messagebox.showerror("Unir produtos", str(exc), parent=self)
+            return
+        DialogoUnir(self, a, b, self._confirmar_uniao, destino_id=fica_id)
+
+    def _confirmar_uniao(self, origem_id: int, destino_id: int, minimo: int, nome: str | None = None):
+        try:
+            CadastroService.unir(self._usuario.id, origem_id, destino_id, minimo, nome)
+        except (ValueError, PermissionError) as exc:
+            messagebox.showerror("Unir produtos", str(exc), parent=self)
+            return
+        except Exception as exc:
+            logger.error("Erro ao unir produtos %s › %s: %s", origem_id, destino_id, exc)
+            messagebox.showerror("Unir produtos", f"Erro: {exc}", parent=self)
+            return
+        messagebox.showinfo("Unir produtos", "Produtos unidos. Para desfazer: Revisão de cadastro › "
+                                             "Uniões feitas.", parent=self)
+        estado = self.capturar_estado()
+        self._carregar_todos()
+        self.restaurar_estado(estado)   # aplicado quando a lista nova chegar
 
     def _renderizar_proxima_pagina(self):
         #avisa ao sistema que já estamos buscando dados para ele não duplicar

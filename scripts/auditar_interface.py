@@ -97,6 +97,7 @@ TELAS_ESTOQUE = {
     "log":             ("gui.telas.t19_log",               "TelaLog",               None, None),
     "troca_senha":     ("gui.telas.t21_troca_senha",       "TelaTrocaSenha",        None, None),
     "dashboard":       ("gui.telas.t22_dashboard",         "TelaDashboard",         None, None),
+    "revisao_cadastro":("gui.telas.t31_revisao_cadastro",  "TelaRevisaoCadastro",   None, None),
 }
 TELAS = {**TELAS_PATRIMONIO, **TELAS_ESTOQUE}
 

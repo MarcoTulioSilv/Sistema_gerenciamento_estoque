@@ -101,6 +101,7 @@ class Texto:
     negrito: bool = False
     mono: bool = False
     tamanho: int = FONTE_CORPO
+    ao_clicar: Callable[[], None] | None = None   # texto vira link (não mexe na seleção da linha)
 
 
 @dataclass
@@ -477,11 +478,20 @@ class TabelaCanvas(ctk.CTkFrame):
 
             if isinstance(celula, Texto):
                 fonte = self._fonte(celula.tamanho, celula.negrito, celula.mono)
+                tags_item = (tag, tag_linha)
+                if celula.ao_clicar:
+                    self._seq += 1
+                    tags_item += (f"b{self._seq}",)      # prefixo "b": o clique não seleciona a linha
                 item = c.create_text(x0 + (larg / 2 if centro else pad_x), topo, text=celula.texto,
                                      font=fonte, fill=celula.cor, anchor="n" if centro else "nw",
                                      justify="center" if centro else "left",
                                      width=max(20, larg - 2 * pad_x) if coluna.peso else 0,
-                                     tags=(tag, tag_linha))
+                                     tags=tags_item)
+                if celula.ao_clicar:
+                    tag_b = tags_item[-1]
+                    c.tag_bind(tag_b, "<Button-1>", lambda e, cel=celula: cel.ao_clicar())
+                    c.tag_bind(tag_b, "<Enter>", lambda e: c.configure(cursor="hand2"))
+                    c.tag_bind(tag_b, "<Leave>", lambda e: c.configure(cursor=""))
                 self._meta[item] = {"tipo": "texto", "texto": celula.texto, "fonte": fonte,
                                     "cor": celula.cor, "fundo": bg, "coluna": col}
             elif isinstance(celula, Selo):
